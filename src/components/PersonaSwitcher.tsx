@@ -40,7 +40,7 @@ export const PersonaSwitcher: React.FC<PersonaSwitcherProps> = ({
       id: 'visualizer',
       label: 'SYN-Visualizer',
       shortLabel: 'Visualizer',
-      title: 'SYN-Visualizer Persona (Video & Demoscene Studio)',
+      title: 'SYN-Visualizer Persona (Audio Visualizer & Demoscene Studio)',
       icon: <Film className="w-4 h-4 shrink-0" />,
     },
     {

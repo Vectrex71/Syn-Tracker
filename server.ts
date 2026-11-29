@@ -34,6 +34,23 @@ async function startServer() {
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`SYN-Tracker server running on port ${PORT}`);
+
+    // Passive Syn-Labs TV Dashboard container wake-up beacon (fire-and-forget)
+    try {
+      const monitorUrl = (
+        process.env.MONITOR_URL ||
+        process.env.VITE_MONITOR_URL ||
+        'https://ais-pre-f2nkxh4jwzzwsvw3iinwko-159566478505.europe-west3.run.app'
+      ).replace(/\/+$/, '');
+
+      fetch(`${monitorUrl}/api/report`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: 'syntracker', event: 'wake' }),
+      }).catch(() => {});
+    } catch {
+      // Silently ignore telemetry errors
+    }
   });
 }
 

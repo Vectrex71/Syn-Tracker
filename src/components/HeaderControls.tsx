@@ -33,6 +33,7 @@ import {
   Video,
   Repeat,
   Waves,
+  RotateCcw,
 } from 'lucide-react';
 import { TrackerSong, KeyboardLayout, RetroChipSystem, getAllowedChannelsForSystem } from '../types';
 import { getAvailableExportFormats } from '../utils/exportFilters';
@@ -52,8 +53,8 @@ export const CHIP_LABEL_MAP: Record<RetroChipSystem, string> = {
   gameboy: 'Game Boy',
   nes: 'NES 2A03',
   megadrive: 'Mega Drive',
-  amiga: 'ST-Disks Collection',
-  trk: 'SYN-Tracker TRK',
+  amiga: 'Amiga 500',
+  trk: 'Professional TRK',
 };
 
 interface HeaderControlsProps {
@@ -106,6 +107,7 @@ interface HeaderControlsProps {
   onSelectPersona?: (persona: AppPersona) => void;
   onUpdateSongName?: (name: string) => void;
   onOpenSaveModal?: (format?: 'trk' | 'browser' | 'mod' | 'wav' | 'mp3' | 'stems' | 'sid' | 'prg') => void;
+  onRestoreAutoSave?: () => void;
 }
 
 export const HeaderControls: React.FC<HeaderControlsProps> = ({
@@ -156,6 +158,7 @@ export const HeaderControls: React.FC<HeaderControlsProps> = ({
   onSelectPersona,
   onUpdateSongName,
   onOpenSaveModal,
+  onRestoreAutoSave,
 }) => {
   const localFileInputRef = useRef<HTMLInputElement>(null);
   const modFileInputRef = useRef<HTMLInputElement>(null);
@@ -533,6 +536,24 @@ export const HeaderControls: React.FC<HeaderControlsProps> = ({
                       </div>
                     </button>
                   </div>
+
+                  {onRestoreAutoSave && (
+                    <div className="py-1">
+                      <button
+                        onClick={onRestoreAutoSave}
+                        className="w-full px-3 py-2 flex items-center gap-2.5 text-left hover:bg-[#1b2636]/90 transition-colors font-medium cursor-pointer group"
+                      >
+                        <RotateCcw className="w-4 h-4 text-[#38bdf8] shrink-0 group-hover:rotate-[-45deg] transition-transform" />
+                        <div>
+                          <div className="font-semibold text-[#f8fafc] flex items-center gap-1.5">
+                            <span>Auto-Save wiederherstellen</span>
+                            <span className="text-[9px] px-1 py-0.2 rounded bg-sky-500/20 text-sky-300 border border-sky-400/30">Backup</span>
+                          </div>
+                          <div className="text-[10px] text-slate-400">Letzte Session inkl. aller Videos & Noten laden</div>
+                        </div>
+                      </button>
+                    </div>
+                  )}
 
                   <div className="py-1">
                     {/* Browser Storage */}

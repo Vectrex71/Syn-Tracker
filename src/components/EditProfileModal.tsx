@@ -364,14 +364,14 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setBannerUrl('/SynthekDesign.png')}
+                  onClick={() => setBannerUrl('/assets/aistudio/SynLabsLogo_abed967b.png')}
                   className={`px-2.5 py-1 rounded text-[11px] font-mono border transition-all cursor-pointer ${
-                    bannerUrl === '/SynthekDesign.png'
+                    bannerUrl === '/assets/aistudio/SynLabsLogo_abed967b.png'
                       ? 'bg-sky-500/20 text-sky-300 border-sky-400 font-bold'
                       : 'bg-slate-800 text-slate-400 border-slate-700 hover:text-white'
                   }`}
                 >
-                  Retro Grid
+                  SYN LABS
                 </button>
 
                 <div className="ml-auto">
@@ -404,7 +404,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
               <label className="block text-[11px] font-semibold text-slate-300 uppercase tracking-wider mb-1 flex items-center justify-between">
                 <span>Musician Handle / Username</span>
                 <span className="text-[10px] font-mono text-sky-400 font-normal">
-                  syn-tracker.online/?u={username.toLowerCase().trim().replace(/[^a-z0-9_-]/g, '') || '...'}
+                  syntracker.syn-labs.app/?u={username.toLowerCase().trim().replace(/[^a-z0-9_-]/g, '') || '...'}
                 </span>
               </label>
               <div className="relative">

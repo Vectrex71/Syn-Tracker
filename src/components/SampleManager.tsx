@@ -6,10 +6,11 @@
 import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { Upload, Layers, Scissors, Activity, Repeat, Trash2, Play, Volume2, Plus, Disc, Waves, Sliders, Zap, RotateCcw } from 'lucide-react';
 import { TrackerSample, KeyboardLayout, RetroChipSystem } from '../types';
-import { midiToNote } from '../lib/audioEngine';
+import { audioEngine, midiToNote } from '../lib/audioEngine';
 import { saveSampleData } from '../lib/indexedDB';
 import { arrayBufferToBase64 } from '../utils/modFormat';
 import { decodeAudioBufferSafe } from '../utils/audioDecoder';
+import { blobToDataUrl } from '../utils/audioUtils';
 import { AmigaDiskVaultModal } from './AmigaDiskVaultModal';
 import { CHIP_ICON_MAP, CHIP_LABEL_MAP } from './HeaderControls';
 
@@ -87,6 +88,8 @@ interface SampleManagerProps {
   onOpenSynEditor?: () => void;
   onLoadStKit?: () => void;
   onRestoreAutoSave?: () => void;
+  activeChannelInstruments?: { [channel: number]: number };
+  activeTriggeredChannels?: Set<number>;
 }
 
 export const SampleManager: React.FC<SampleManagerProps> = ({
@@ -108,6 +111,8 @@ export const SampleManager: React.FC<SampleManagerProps> = ({
   onOpenSynEditor,
   onLoadStKit,
   onRestoreAutoSave,
+  activeChannelInstruments = {},
+  activeTriggeredChannels = new Set(),
 }) => {
   const activeSample = samples?.[selectedSampleIndex] || samples?.[0];
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -411,7 +416,7 @@ export const SampleManager: React.FC<SampleManagerProps> = ({
     try {
       const wavArrayBuf = audioBufferToWavArrayBuffer(newBuf);
       const base64Data = arrayBufferToBase64(wavArrayBuf);
-      const sampleName = activeSample.name || `Sample_${selectedSampleIndex}`;
+      const sampleName = activeSample.name || `Sample_${selectedSampleIndex + 1}`;
       await saveSampleData(sampleName, wavArrayBuf);
 
       const updatedSample: TrackerSample = {
@@ -608,143 +613,120 @@ export const SampleManager: React.FC<SampleManagerProps> = ({
         className="hidden"
       />
 
-      {/* Header with Title and Sample Controls */}
-      <div className="border-b border-white/10 pb-2 mb-2 flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-1.5 text-xs font-bold text-[#f8fafc]">
-          <Layers className="w-4 h-4 text-sky-400" />
-          <span className="uppercase tracking-wider text-[11px] text-[#f8fafc] font-display">Instruments</span>
-        </div>
+      {/* 1. TOP HEADER & ENVIRONMENT SWITCHER */}
+      {(() => {
+        const isRetroSynth = activeChipSystem === 'c64' || activeChipSystem === 'gameboy' || activeChipSystem === 'nes' || activeChipSystem === 'megadrive';
 
-        <div className="flex items-center gap-1 shrink-0">
-          {onAddSampleSlot && samples.length < 32 && (
-            <button
-              onClick={onAddSampleSlot}
-              className="h-6 px-1.5 rounded text-[10px] font-medium cursor-pointer aqua-gloss aqua-dark text-slate-300 hover:text-white flex items-center gap-0.5 shadow-xs transition-colors border border-white/10 shrink-0 whitespace-nowrap"
-              title="Add New Instrument Slot"
-            >
-              <Plus className="w-3 h-3" />
-              <span>Slot</span>
-            </button>
-          )}
-        </div>
-      </div>
+        return (
+          <div className="border-b border-white/10 pb-2 mb-2 flex items-center justify-between gap-1 shrink-0">
+            {isRetroSynth && activeChipSystem ? (
+              /* Retro Hardware Synth Environment Title */
+              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#141b2d] border border-sky-500/40 text-sky-200 font-mono text-[11px] font-bold shadow-xs">
+                <img
+                  src={CHIP_ICON_MAP[activeChipSystem] || '/C64.png'}
+                  alt={CHIP_LABEL_MAP[activeChipSystem]}
+                  className="w-3.5 h-3.5 object-contain rounded-xs"
+                  onError={(e) => {
+                    (e.target as HTMLElement).style.display = 'none';
+                  }}
+                />
+                <span>{CHIP_LABEL_MAP[activeChipSystem]}</span>
+                <span className="text-[9px] text-sky-400/70 font-normal ml-1">• Synth Patches</span>
+              </div>
+            ) : (
+              /* Amiga & Professional TRK: [MY INSTRUMENTS] | [ST-DISKS] */
+              <div className="flex items-center gap-0.5 bg-black/50 p-0.5 rounded-lg border border-white/10 shrink-0">
+                <div
+                  className="px-2 py-1 rounded-md text-[10px] font-bold font-mono uppercase tracking-wider flex items-center gap-1 bg-sky-500 text-slate-950 shadow-[0_0_12px_rgba(56,189,248,0.4)]"
+                  title="My Instruments: 32 Sample Slots & Audio Upload"
+                >
+                  <Layers className="w-3 h-3 shrink-0" />
+                  <span>My Instruments</span>
+                </div>
 
-      {/* 1. Default / TRK Mode: No retro system selected (Pure Sample Tracker with Audio Upload) */}
-      {/* 1. TRK / Generic System: Upload Audio + ST-Disks quick access */}
-      {(activeChipSystem === 'trk' || !activeChipSystem) && (
-        <div className="space-y-1.5 mb-2 shrink-0">
-          <button
-            onClick={() => {
-              if (onOpenAmigaVault) onOpenAmigaVault();
-              else setIsVaultOpen(true);
-            }}
-            className="w-full h-7 px-2.5 rounded-lg text-[11px] font-bold cursor-pointer bg-sky-950/80 hover:bg-sky-900 border border-sky-500/50 text-sky-300 hover:text-sky-100 flex items-center justify-center gap-2 shadow-[0_0_10px_rgba(56,189,248,0.15)] transition-all font-mono"
-            title="Open Amiga SoundTracker ST-Disk Collection"
-          >
-            <img
-              src="/Disk_Blue.png"
-              alt="Amiga Disks"
-              className="w-4 h-4 object-contain rounded-xs"
-              onError={(e) => {
-                (e.target as HTMLElement).style.display = 'none';
-              }}
-            />
-            <span>ST-Disks Collection</span>
-          </button>
-          <button
-            onClick={() => fileInputRef.current?.click()}
-            className="w-full h-6 px-2 rounded-lg text-[10px] font-medium cursor-pointer bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white border border-white/10 flex items-center justify-center gap-1.5 transition-colors shadow-xs"
-            title="Import WAV, MP3, AIFF or raw audio file from your computer into 32 slots"
-          >
-            <Upload className="w-3 h-3 text-sky-400" />
-            <span>Upload Audio (.WAV / .MP3 / .AIFF)</span>
-          </button>
-        </div>
-      )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (onOpenAmigaVault) onOpenAmigaVault();
+                    else setIsVaultOpen(true);
+                  }}
+                  className="px-2 py-1 rounded-md text-[10px] font-bold font-mono uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer text-sky-300 hover:text-white hover:bg-sky-950/60 border border-sky-500/30"
+                  title="ST-Disks: Browse 115 SoundTracker floppy disks (10,547+ vintage samples)"
+                >
+                  <img
+                    src="/Disk_Blue.png"
+                    alt="ST"
+                    className="w-3 h-3 object-contain shrink-0 rounded-xs"
+                    onError={(e) => {
+                      (e.target as HTMLElement).style.display = 'none';
+                    }}
+                  />
+                  <span>ST-Disks</span>
+                </button>
+              </div>
+            )}
 
-      {/* 2. Amiga System: ST-Disks Collection button + Audio Upload (.WAV / .MP3 / .AIFF) */}
-      {activeChipSystem === 'amiga' && (
-        <div className="space-y-1.5 mb-2 shrink-0">
-          <button
-            onClick={() => {
-              if (onOpenAmigaVault) onOpenAmigaVault();
-              else setIsVaultOpen(true);
-            }}
-            className="w-full h-7 px-2.5 rounded-lg text-[11px] font-bold cursor-pointer bg-sky-950/80 hover:bg-sky-900 border border-sky-500/50 text-sky-300 hover:text-sky-100 flex items-center justify-center gap-2 shadow-[0_0_10px_rgba(56,189,248,0.15)] transition-all font-mono"
-            title="Open Amiga SoundTracker ST-Disk Collection"
-          >
-            <img
-              src="/Disk_Blue.png"
-              alt="Amiga Disks"
-              className="w-4 h-4 object-contain rounded-xs"
-              onError={(e) => {
-                (e.target as HTMLElement).style.display = 'none';
-              }}
-            />
-            <span>ST-Disks Collection</span>
-          </button>
+            <div className="flex items-center gap-1 shrink-0">
+              {activeChipSystem === 'trk' && onAddSampleSlot && samples.length < 32 && (
+                <button
+                  onClick={onAddSampleSlot}
+                  className="h-6 px-1.5 rounded text-[10px] font-medium cursor-pointer aqua-gloss aqua-dark text-slate-300 hover:text-white flex items-center gap-0.5 shadow-xs transition-colors border border-white/10 shrink-0 whitespace-nowrap"
+                  title="Add New Instrument Slot"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>Slot</span>
+                </button>
+              )}
+            </div>
+          </div>
+        );
+      })()}
 
-          <button
-            onClick={() => fileInputRef.current?.click()}
-            className="w-full h-6 px-2 rounded-lg text-[10px] font-medium cursor-pointer bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white border border-white/10 flex items-center justify-center gap-1.5 transition-colors"
-            title="Import WAV, MP3, AIFF or raw audio file from your computer"
-          >
-            <Upload className="w-3 h-3 text-slate-400 shrink-0" />
-            <span>Upload Audio (.WAV / .MP3 / .AIFF)</span>
-          </button>
-        </div>
-      )}
+      {/* 2. ENVIRONMENT ACTION BAR */}
+      {(() => {
+        const isRetroSynth = activeChipSystem === 'c64' || activeChipSystem === 'gameboy' || activeChipSystem === 'nes' || activeChipSystem === 'megadrive';
 
-      {/* 3. Vintage Hardware Synthesizers (C64 SID, Mega Drive, Game Boy, NES): Dedicated Hardware Synth Studio + ST-Disks access */}
-      {activeChipSystem && activeChipSystem !== 'amiga' && activeChipSystem !== 'trk' && (
-        <div className="space-y-1.5 mb-2 shrink-0">
-          <button
-            onClick={() => {
-              if (onOpenSidSynth) onOpenSidSynth();
-            }}
-            className="w-full h-7 px-2.5 rounded-lg text-[11px] font-bold cursor-pointer bg-[#141b2d] hover:bg-[#1c263e] border border-sky-500/40 text-sky-200 hover:text-white flex items-center justify-center gap-2 shadow-[0_0_10px_rgba(56,189,248,0.15)] transition-all font-mono"
-            title={`Open ${CHIP_LABEL_MAP[activeChipSystem]} Studio`}
-          >
-            <img
-              src={CHIP_ICON_MAP[activeChipSystem] || '/C64.png'}
-              alt={CHIP_LABEL_MAP[activeChipSystem]}
-              className="w-4 h-4 object-contain rounded-sm"
-              onError={(e) => {
-                (e.target as HTMLElement).style.display = 'none';
-              }}
-            />
-            <span>{CHIP_LABEL_MAP[activeChipSystem]} Studio</span>
-          </button>
+        if (isRetroSynth && activeChipSystem) {
+          /* Retro Synth Actions: ONLY Open Synth Studio */
+          return (
+            <div className="space-y-1.5 mb-2 shrink-0">
+              <button
+                onClick={() => {
+                  if (onOpenSidSynth) onOpenSidSynth();
+                }}
+                className="w-full h-7 px-2.5 rounded-lg text-[11px] font-bold cursor-pointer bg-[#141b2d] hover:bg-[#1c263e] border border-sky-500/40 text-sky-200 hover:text-white flex items-center justify-center gap-2 shadow-[0_0_10px_rgba(56,189,248,0.15)] transition-all font-mono"
+                title={`Open ${CHIP_LABEL_MAP[activeChipSystem]} Studio`}
+              >
+                <img
+                  src={CHIP_ICON_MAP[activeChipSystem] || '/C64.png'}
+                  alt={CHIP_LABEL_MAP[activeChipSystem]}
+                  className="w-4 h-4 object-contain rounded-sm"
+                  onError={(e) => {
+                    (e.target as HTMLElement).style.display = 'none';
+                  }}
+                />
+                <span>{CHIP_LABEL_MAP[activeChipSystem]} Studio</span>
+              </button>
+            </div>
+          );
+        }
 
-          <div className="grid grid-cols-2 gap-1">
-            <button
-              onClick={() => {
-                if (onOpenAmigaVault) onOpenAmigaVault();
-                else setIsVaultOpen(true);
-              }}
-              className="h-6 px-1.5 rounded-md text-[10px] font-mono cursor-pointer bg-sky-950/40 hover:bg-sky-900/60 border border-sky-500/30 text-sky-300 hover:text-sky-100 flex items-center justify-center gap-1 transition-all truncate"
-              title="Open Amiga ST-01..115 Disk Vault (10,547+ Instruments)"
-            >
-              <img
-                src="/Disk_Blue.png"
-                alt="ST Disks"
-                className="w-3 h-3 object-contain shrink-0"
-              />
-              <span className="truncate">ST-Disks</span>
-            </button>
+        /* Amiga & Professional TRK: Clean single Upload Audio button (ST-Disks is in the header tab!) */
+        return (
+          <div className="space-y-1.5 mb-2 shrink-0">
             <button
               onClick={() => fileInputRef.current?.click()}
-              className="h-6 px-1.5 rounded-md text-[10px] font-mono cursor-pointer bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white flex items-center justify-center gap-1 transition-all truncate"
-              title="Upload Audio File"
+              className="w-full h-7 px-2.5 rounded-lg text-[11px] font-bold cursor-pointer bg-sky-950/80 hover:bg-sky-900 border border-sky-500/50 text-sky-300 hover:text-sky-100 flex items-center justify-center gap-2 shadow-[0_0_10px_rgba(56,189,248,0.15)] transition-all font-mono"
+              title="Import WAV, MP3, AIFF or raw audio file from your computer"
             >
-              <Upload className="w-3 h-3 text-slate-400 shrink-0" />
-              <span className="truncate">Upload</span>
+              <Upload className="w-3.5 h-3.5 text-sky-400" />
+              <span>Upload Audio (.WAV / .MP3 / .AIFF)</span>
             </button>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
-      {/* Grid of Sample Slots: 4 columns with balanced mathematical padding */}
+      {/* Standard Sample Slots Grid */}
       <div className="grid grid-cols-4 gap-1.5 mb-2.5 p-2 border border-white/10 bg-[#06090e]/60 backdrop-blur-xs rounded-xl h-[192px] max-h-[196px] overflow-y-auto custom-scrollbar shrink-0 shadow-inner">
         {samples.map((sample, index) => {
           const isSelected = index === selectedSampleIndex;
@@ -779,15 +761,17 @@ export const SampleManager: React.FC<SampleManagerProps> = ({
                   : 'aqua-dark text-[#cbd5e1] hover:text-white'
               }`}
             >
-              <div className="flex items-center justify-between w-full leading-none font-mono">
+              <div className="flex items-center justify-between w-full leading-none font-mono relative z-10">
                 <span className={`text-[10px] font-bold ${isSelected ? 'text-white' : 'text-[#7e8fa6]'}`}>
                   {slotDisplay}
                 </span>
-                {hasAudio && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-sky-400 shadow-[0_0_6px_rgba(56,189,248,0.95)] animate-pulse" />
-                )}
+                <div className="flex items-center gap-1">
+                  {hasAudio && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-sky-400 shadow-[0_0_6px_rgba(56,189,248,0.95)] animate-pulse" />
+                  )}
+                </div>
               </div>
-              <span className={`truncate text-[10px] font-mono font-bold leading-tight max-w-full ${
+              <span className={`truncate text-[10px] font-mono font-bold leading-tight max-w-full relative z-10 ${
                 isSelected ? 'text-white' : isEmpty ? 'text-[#52637a] italic' : 'text-[#e2e8f0]'
               }`}>
                 {sample.name || 'Empty'}
@@ -797,7 +781,7 @@ export const SampleManager: React.FC<SampleManagerProps> = ({
         })}
 
         {/* Plus Slot placeholder button inside grid */}
-        {onAddSampleSlot && samples.length < 32 && (
+        {activeChipSystem === 'trk' && onAddSampleSlot && samples.length < 32 && (
           <button
             onClick={onAddSampleSlot}
             title="Add sample slot (up to 32 slots)"
@@ -809,8 +793,10 @@ export const SampleManager: React.FC<SampleManagerProps> = ({
         )}
       </div>
 
-      {/* Tabs: Wave | ADSR | Loop | FX Rack | Clear Slot */}
-      <div className="flex items-center justify-between gap-1 mb-2 border-b border-white/10 pb-1.5 overflow-x-auto no-scrollbar">
+      {/* 3. SAMPLE & INSTRUMENT EDITOR (WAVE, ADSR, LOOP & SYN-STUDIO) */}
+      <div className="flex-1 flex flex-col min-h-0">
+        {/* Tabs: Wave | ADSR | Loop | FX Rack | Clear Slot */}
+          <div className="flex items-center justify-between gap-1 mb-2 border-b border-white/10 pb-1.5 overflow-x-auto no-scrollbar">
         <div className="flex items-center gap-1">
           <button
             onClick={() => setActiveTab('editor')}
@@ -896,7 +882,12 @@ export const SampleManager: React.FC<SampleManagerProps> = ({
         <div className="flex-1 flex flex-col gap-2.5">
           {/* Active Sample Name Input & Play Preview & Audacity Studio */}
           <div className="flex items-center justify-between gap-1.5 bg-[#090d13]/60 backdrop-blur-sm p-1.5 rounded-lg border border-white/10">
-            <span className="font-bold uppercase text-[10px] tracking-wider text-[#64748b]">Name:</span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span className="px-1.5 py-0.5 rounded bg-sky-950/80 border border-sky-500/40 text-[10px] font-mono font-bold text-sky-300" title={`Instrument Slot ${numberBase === 'dec' ? (selectedSampleIndex + 1).toString().padStart(2, '0') : (selectedSampleIndex + 1).toString(16).toUpperCase().padStart(2, '0')}`}>
+                #{numberBase === 'dec' ? (selectedSampleIndex + 1).toString().padStart(2, '0') : (selectedSampleIndex + 1).toString(16).toUpperCase().padStart(2, '0')}
+              </span>
+              <span className="font-bold uppercase text-[10px] tracking-wider text-[#64748b]">Name:</span>
+            </div>
             <input
               id="input-sample-name"
               type="text"
@@ -1244,9 +1235,12 @@ export const SampleManager: React.FC<SampleManagerProps> = ({
                 />
               </div>
             </div>
+
+
           </div>
         </div>
       )}
+      </div>
       {/* Amiga ST-01..ST-115 Disk Vault Modal */}
       <AmigaDiskVaultModal
         isOpen={isVaultOpen}

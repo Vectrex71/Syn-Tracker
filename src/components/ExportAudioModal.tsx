@@ -5,7 +5,7 @@
 
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Download, Music, Disc, X, Check, Loader2, Sparkles, FileAudio, Info, Archive, Layers, Cpu, Video } from 'lucide-react';
+import { Download, Music, Disc, X, Check, Loader2, Sparkles, FileAudio, Info, Archive, Layers, Cpu } from 'lucide-react';
 import { RetroChipSystem, TrackerSong } from '../types';
 import { audioEngine } from '../lib/audioEngine';
 import { renderSongToAudioBuffer, audioBufferToWavBlob, audioBufferToMp3Blob } from '../utils/audioExporter';
@@ -36,7 +36,7 @@ export const ExportAudioModal: React.FC<ExportAudioModalProps> = ({
   const detectedSystem = detectSongSystem(song, activeSystem);
   const availableFormats = getAvailableExportFormats(song, activeSystem);
 
-  const [format, setFormat] = useState<'trk' | 'mp3' | 'wav' | 'stems' | 'mod' | 'sid' | 'prg' | 'video'>(() => {
+  const [format, setFormat] = useState<'trk' | 'mp3' | 'wav' | 'stems' | 'mod' | 'sid' | 'prg'>(() => {
     return (availableFormats.includes('mp3') ? 'mp3' : availableFormats[0]) as any;
   });
   const [bitrate, setBitrate] = useState<number>(192);
@@ -120,14 +120,6 @@ export const ExportAudioModal: React.FC<ExportAudioModalProps> = ({
         return;
       }
 
-      if (format === 'video') {
-        setIsExporting(false);
-        onClose();
-        if (onOpenVisualizerStudio) {
-          onOpenVisualizerStudio();
-        }
-        return;
-      }
 
       if (format === 'mod') {
         setStatusText('Encoding Amiga MOD (8CHN / 4CHN)...');
@@ -538,41 +530,8 @@ export const ExportAudioModal: React.FC<ExportAudioModalProps> = ({
                   </span>
                 </button>
               )}
-
-              {/* VIDEO VISUALIZER */}
-              <button
-                type="button"
-                onClick={() => setFormat('video')}
-                disabled={isExporting}
-                className={`p-3 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer ${
-                  format === 'video'
-                    ? 'bg-[#14263b] border-[#38bdf8] text-[#f8fafc] shadow-[0_0_15px_rgba(56,189,248,0.25)]'
-                    : 'bg-[#090d14]/70 border-white/10 hover:border-white/20 text-[#94a3b8]'
-                }`}
-              >
-                <span className="text-xs font-bold text-[#f8fafc]">
-                  Video <span className="text-[#38bdf8] font-mono">(.MP4 /.WEBM)</span>
-                </span>
-                <span className="text-[10px] text-[#64748b] leading-tight mt-1">
-                  Visualizer Studio
-                </span>
-              </button>
             </div>
           </div>
-
-          {format === 'video' && (
-            <div className="p-3.5 rounded-xl bg-[#090d14]/80 border border-[#f472b6]/30 flex items-start gap-2.5 text-xs text-[#cbd5e1]">
-              <Video className="w-4 h-4 text-[#f472b6] shrink-0 mt-0.5" />
-              <div>
-                <p className="font-semibold text-[#f472b6] mb-1">
-                  Music Visualizer Video Studio
-                </p>
-                <p className="text-[#94a3b8] leading-relaxed">
-                  Opens the Visualizer Studio with animated audio spectrums, branding logos, and automatic 60 FPS recording.
-                </p>
-              </div>
-            </div>
-          )}
 
           {/* 2. Format Specific Options */}
           {format === 'mp3' && (
@@ -675,9 +634,7 @@ export const ExportAudioModal: React.FC<ExportAudioModalProps> = ({
               onClick={handleStartExport}
               disabled={isExporting}
               className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
-                format === 'video'
-                  ? 'bg-[#f472b6] hover:bg-[#f472b6]/80 text-[#210419] shadow-[0_0_15px_rgba(244,114,182,0.4)]'
-                  : format === 'mp3'
+                format === 'mp3'
                   ? 'bg-[#38bdf8] hover:bg-[#7dd3fc] text-[#02182b] shadow-[0_0_15px_rgba(56,189,248,0.4)]'
                   : format === 'wav'
                   ? 'bg-[#c084fc] hover:bg-[#d8b4fe] text-[#1e0836] shadow-[0_0_15px_rgba(192,132,252,0.4)]'
@@ -691,16 +648,11 @@ export const ExportAudioModal: React.FC<ExportAudioModalProps> = ({
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   <span>Exporting...</span>
                 </>
-              ) : format === 'video' ? (
-                <>
-                  <Video className="w-3.5 h-3.5" />
-                  <span>Open Visualizer Studio</span>
-                </>
               ) : (
                 <>
                   <Download className="w-3.5 h-3.5" />
                   <span>
-                    {format === 'mp3' ? 'Download MP3 Now' : format === 'wav' ? 'Download WAV Now' : format === 'stems' ? 'Download STEMS ZIP' : 'Download MOD File'}
+                    {format === 'mp3' ? 'Download MP3 Now' : format === 'wav' ? 'Download WAV Now' : format === 'stems' ? 'Download STEMS ZIP' : 'Download File'}
                   </span>
                 </>
               )}

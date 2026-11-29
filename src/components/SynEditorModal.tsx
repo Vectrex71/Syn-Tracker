@@ -282,7 +282,7 @@ export const SynEditorModal: React.FC<SynEditorModalProps> = ({
       const targetSample = samples[slotIndex];
       if (!targetSample) return;
 
-      setSampleName(targetSample.name || `Sample_${slotIndex.toString().padStart(2, '0')}`);
+      setSampleName(targetSample.name || `Sample_${(slotIndex + 1).toString().padStart(2, '0')}`);
       setLoopStart(targetSample.loopStart || 0);
       setLoopEnd(targetSample.loopLength ? (targetSample.loopStart || 0) + targetSample.loopLength : 0);
       setLoopEnabled(targetSample.loopType !== 'none' && (targetSample.loopLength || 0) > 2);
@@ -485,7 +485,7 @@ export const SynEditorModal: React.FC<SynEditorModalProps> = ({
     const sampleToAudition: TrackerSample = {
       ...samples[activeSlot],
       id: activeSlot,
-      name: sampleName || `Sample_${activeSlot.toString().padStart(2, '0')}`,
+      name: sampleName || `Sample_${(activeSlot + 1).toString().padStart(2, '0')}`,
       filename: samples[activeSlot]?.filename || `${sampleName || 'sample'}.wav`,
       buffer: currentBuffer,
       length: currentBuffer.length,
@@ -600,7 +600,7 @@ export const SynEditorModal: React.FC<SynEditorModalProps> = ({
     try {
       const updatedSample: TrackerSample = {
         ...samples[activeSlot],
-        name: sampleName || `Sample_${activeSlot.toString().padStart(2, '0')}`,
+        name: sampleName || `Sample_${(activeSlot + 1).toString().padStart(2, '0')}`,
         buffer: currentBuffer,
         length: currentBuffer.length,
         loopType: loopEnabled ? 'forward' : 'none',
@@ -612,7 +612,7 @@ export const SynEditorModal: React.FC<SynEditorModalProps> = ({
       };
 
       onUpdateSample(activeSlot, updatedSample);
-      onShowToast?.(`Applied to Slot ${activeSlot.toString().padStart(2, '0')}: "${updatedSample.name}"`);
+      onShowToast?.(`Applied to Slot ${(activeSlot + 1).toString().padStart(2, '0')}: "${updatedSample.name}"`);
 
       if (onPlayPreview) {
         onPlayPreview(updatedSample.baseNote || 36, updatedSample);
@@ -706,7 +706,28 @@ export const SynEditorModal: React.FC<SynEditorModalProps> = ({
     }
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
+          channelCount: 1,
+          googEchoCancellation: false,
+          googAutoGainControl: false,
+          googNoiseSuppression: false,
+          googHighpassFilter: false,
+          googTypingNoiseDetection: false,
+        } as any,
+      });
+      stream.getAudioTracks().forEach((track) => {
+        try {
+          track.applyConstraints({
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false,
+          });
+        } catch (e) {}
+      });
       const mediaRecorder = new MediaRecorder(stream);
       mediaRecorderRef.current = mediaRecorder;
       recordedChunksRef.current = [];

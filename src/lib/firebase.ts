@@ -101,7 +101,7 @@ export interface PublishedTrack {
   authorIsSupporter?: boolean;
   authorSupporterTier?: SupporterTier;
   title: string;
-  system: 'amiga' | 'c64' | 'gameboy' | 'megadrive' | 'nes' | 'trk';
+  system: 'amiga' | 'c64' | 'gameboy' | 'megadrive' | 'nes' | 'trk' | 'video';
   systemName: string;
   description?: string;
   bpm?: number;

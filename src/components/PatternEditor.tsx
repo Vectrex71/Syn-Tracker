@@ -1032,23 +1032,26 @@ export const PatternEditor: React.FC<PatternEditorProps> = ({
         }
       }
 
-      // 1. INSTRUMENT FIELD (Field 1): 2-digit Hex (01..1F matching sidebar slots 1:1) (BUG-03, BUG-04)
+      // 1. INSTRUMENT FIELD (Field 1): 2-digit Hex (01..20) or Decimal (01..32) matching sidebar slots 1:1
       if (cursorField === 1 && isEditMode) {
-        if (['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f'].includes(e.key.toLowerCase())) {
+        const isHexKey = numberBase === 'hex' && /^[0-9a-fA-F]$/.test(e.key);
+        const isDecKey = numberBase === 'dec' && /^[0-9]$/.test(e.key);
+        if (isHexKey || isDecKey) {
           e.preventDefault();
           const char = e.key.toLowerCase();
           const { row: targetRow, order: targetOrder } = getTargetRowAndOrder();
           const buf = cellInputBufferRef.current;
+          const radix = numberBase === 'dec' ? 10 : 16;
           if (!buf || buf.channel !== cursorChannel || buf.row !== targetRow || buf.field !== 1) {
-            // First digit (high nibble)
+            // First digit (high nibble / tens)
             cellInputBufferRef.current = { channel: cursorChannel, row: targetRow, field: 1, firstChar: char };
-            const hexVal = parseInt(char, 16);
-            const tempInst = hexVal > 0 ? Math.min(samples.length - 1, hexVal - 1) : null;
+            const numVal = parseInt(char, radix);
+            const tempInst = numVal > 0 ? Math.min(samples.length - 1, numVal - 1) : null;
             onUpdateStep(cursorChannel, targetRow, { instrument: tempInst }, targetOrder);
           } else {
-            // Second digit (low nibble)
-            const fullHex = buf.firstChar + char;
-            const instNum = parseInt(fullHex, 16);
+            // Second digit (low nibble / ones)
+            const fullStr = buf.firstChar + char;
+            const instNum = parseInt(fullStr, radix);
             // 1-based to 0-based index: Slot "01" -> index 0, Slot "08" -> index 7, Slot "00" -> null
             const finalInst = instNum > 0 ? Math.min(samples.length - 1, instNum - 1) : null;
             onUpdateStep(cursorChannel, targetRow, { instrument: finalInst }, targetOrder);
@@ -1402,13 +1405,7 @@ export const PatternEditor: React.FC<PatternEditorProps> = ({
             </div>
           </div>
 
-          <div className="h-4 w-[1px] bg-[#1a2636]" />
 
-          {/* ACTIVE TRACK INDICATOR (Synchronized with cursorChannel) (BUG-02) */}
-          <div className="hidden lg:flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#090e15] border border-white/5 font-mono text-[10px]">
-            <span className="text-[#64748b]">ACTIVE:</span>
-            <span className="font-bold text-[#38bdf8]">TRACK {(cursorChannel + 1).toString().padStart(2, '0')}</span>
-          </div>
 
           {/* Quick Clear Solos & Mutes button if any track is soloed or muted (BUG-06) */}
           {trackStates.some((t) => t.isSoloed || t.isMuted) && (
@@ -1638,12 +1635,10 @@ export const PatternEditor: React.FC<PatternEditorProps> = ({
                     style={{ minWidth: 0 }}
                     title={
                       isSelected
-                        ? `Track ${i + 1} Selected (Click to Deselect)`
+                        ? `Track ${i + 1} (Selected)`
                         : isEffectiveMuted
-                          ? `Track ${i + 1} (Muted in playback)`
-                          : isCursorOnTrack
-                            ? `Track ${i + 1} (Active Cursor Track)`
-                            : `Track ${i + 1} (Click to Select / Set Active)`
+                          ? `Track ${i + 1} (Muted)`
+                          : `Track ${i + 1}`
                     }
                   >
                     {/* Top Glowing Indicator when Selected or Cursor Active */}

@@ -3,8 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
-import { Disc, Github } from 'lucide-react';
+import React, { useState } from 'react';
+import { Disc, Github, Heart } from 'lucide-react';
+import { SupportModal } from './SupportModal';
 
 interface MobileUnsupportedScreenProps {
   onBackToLanding?: () => void;
@@ -26,6 +27,8 @@ export function isSmartphoneDevice(): boolean {
 }
 
 export const MobileUnsupportedScreen: React.FC<MobileUnsupportedScreenProps> = ({ onBackToLanding }) => {
+  const [showSupportModal, setShowSupportModal] = useState(false);
+
   return (
     <div className="fixed inset-0 z-[9999] text-slate-200 flex flex-col justify-between overflow-y-auto font-sans p-5 select-none bg-[#445166]">
       {/* Studio Wallpaper Background with exact same s/w/grau/blau luminosity color toning */}
@@ -111,7 +114,7 @@ export const MobileUnsupportedScreen: React.FC<MobileUnsupportedScreenProps> = (
       </div>
 
       {/* Footer Branding */}
-      <footer className="relative z-10 w-full max-w-md mx-auto pt-4 pb-1 border-t border-white/10 flex items-center justify-center gap-4">
+      <footer className="relative z-10 w-full max-w-md mx-auto pt-4 pb-1 border-t border-white/10 flex flex-wrap items-center justify-center gap-3">
         <a
           href="https://github.com/Vectrex71/Syn-Tracker"
           target="_blank"
@@ -123,23 +126,39 @@ export const MobileUnsupportedScreen: React.FC<MobileUnsupportedScreenProps> = (
           <span className="text-[11px] font-sans font-medium">GitHub</span>
         </a>
 
+        <button
+          type="button"
+          onClick={() => setShowSupportModal(true)}
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#101827]/80 hover:bg-[#172338] border border-amber-500/35 hover:border-amber-400/70 text-slate-200 hover:text-white text-xs font-mono transition-all cursor-pointer shadow-sm group"
+          title="Support SYN-Tracker on Buy Me a Coffee"
+        >
+          <Heart className="w-3.5 h-3.5 text-rose-400 group-hover:text-rose-300 transition-transform group-hover:scale-110" />
+          <span className="text-[11px] font-sans font-medium">Donate</span>
+        </button>
+
         <a
           href="https://www.hj-wuethrich.cv"
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center opacity-80 hover:opacity-100 transition-opacity"
-          title="Synthek Design"
+          className="inline-flex items-center opacity-85 hover:opacity-100 transition-opacity"
+          title="SYN LABS"
         >
           <img
-            src="/SynthekDesign.png"
-            alt="Synthek Design"
-            className="h-3.5 w-auto object-contain"
+            src="/assets/aistudio/SynLabsLogo_abed967b.png"
+            alt="SYN LABS"
+            className="h-4 w-auto object-contain"
             onError={(e) => {
               (e.currentTarget as HTMLElement).style.display = 'none';
             }}
           />
         </a>
       </footer>
+
+      <SupportModal
+        isOpen={showSupportModal}
+        onClose={() => setShowSupportModal(false)}
+        closeLabel="Close"
+      />
     </div>
   );
 };

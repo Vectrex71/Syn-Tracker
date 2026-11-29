@@ -874,7 +874,7 @@ export const SynEditorSidebar: React.FC<SynEditorSidebarProps> = (props) => {
               {/* Source A vs Source B Selection */}
               <div className="grid grid-cols-2 gap-3 bg-[#090e17] p-2.5 rounded-lg border border-[#162232]">
                 <div>
-                  <span className="text-[10px] font-mono font-bold text-sky-400 block mb-1">SAMPLE A (Current Slot {activeSlot.toString().padStart(2, '0')}):</span>
+                  <span className="text-[10px] font-mono font-bold text-sky-400 block mb-1">SAMPLE A (Current Slot {(activeSlot + 1).toString().padStart(2, '0')}):</span>
                   <div className="bg-[#141f2e] border border-[#223348] text-xs font-mono text-white px-2 py-1.5 rounded truncate">
                     {samples[activeSlot]?.name || 'Current Active Wave'}
                   </div>
@@ -918,7 +918,7 @@ export const SynEditorSidebar: React.FC<SynEditorSidebarProps> = (props) => {
                     )}
                     {samples.map((s, idx) => (
                       <option key={idx} value={idx}>
-                        Slot {idx.toString().padStart(2, '0')}: {s.name || 'Empty'} {s.buffer ? '●' : ''}
+                        Slot {(idx + 1).toString().padStart(2, '0')}: {s.name || 'Empty'} {s.buffer ? '●' : ''}
                       </option>
                     ))}
                   </select>

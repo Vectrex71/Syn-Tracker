@@ -553,7 +553,7 @@ export const SynEditorWaveform: React.FC<SynEditorWaveformProps> = ({
               >
                 {samples.map((s, idx) => (
                   <option key={idx} value={idx} className="bg-[#0c121b] text-slate-200">
-                    {idx.toString().padStart(2, '0')}: {s.name || 'Empty'} {s.buffer ? '●' : ''}
+                    {(idx + 1).toString().padStart(2, '0')}: {s.name || 'Empty'} {s.buffer ? '●' : ''}
                   </option>
                 ))}
               </select>
@@ -583,7 +583,7 @@ export const SynEditorWaveform: React.FC<SynEditorWaveformProps> = ({
           <div className="hidden sm:flex items-center gap-2 text-[11px] font-mono text-slate-400">
             <span className="text-slate-500 text-[10px]">CURRENT TARGET:</span>
             <span className="px-1.5 py-0.5 rounded bg-sky-950/70 border border-sky-500/30 text-sky-300 font-bold text-[10.5px]">
-              Slot #{activeSlot.toString().padStart(2, '0')}
+              Slot #{(activeSlot + 1).toString().padStart(2, '0')}
             </span>
             <span className="truncate max-w-[120px] text-slate-300">
               {samples[activeSlot]?.name || 'Empty'}

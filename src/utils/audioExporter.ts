@@ -220,7 +220,7 @@ function getWaveformValue(pos: number, waveform: number): number {
   return (pos & 0x20) !== 0 ? -val : val;
 }
 
-interface ScheduledTimelineRow {
+export interface ScheduledTimelineRow {
   orderIndex: number;
   patternId: number;
   row: number;
@@ -237,7 +237,7 @@ interface ScheduledTimelineRow {
  * Pattern Delays (EEx), and Pattern Loops (E6x).
  * Stops cleanly when the song reaches the end or loops back to an earlier position.
  */
-function buildSongTimeline(song: TrackerSong, loopsCount = 1): ScheduledTimelineRow[] {
+export function buildSongTimeline(song: TrackerSong, loopsCount = 1): ScheduledTimelineRow[] {
   const timeline: ScheduledTimelineRow[] = [];
   const baseOrderList = song.orderList && song.orderList.length > 0 ? song.orderList : [0];
   const safeLoops = Math.max(1, Math.min(64, Math.floor(loopsCount || 1)));

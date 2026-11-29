@@ -10,7 +10,7 @@ import { HardDrive, Upload, AlertTriangle, Trash2 } from 'lucide-react';
 import { TrackerSong, TrackerPattern, TrackerStep, TrackerSample, KeyboardLayout, RetroChipSystem, NumberBase, TrackerKeybindingMode } from './types';
 import { audioEngine } from './lib/audioEngine';
 import { saveLocalSong, loadLocalSong, saveAutoSaveSession, getAutoSaveSession, clearAutoSaveSession, AUTOSAVE_BACKUP_KEY } from './lib/indexedDB';
-import { parseMODFile, exportMODFile, arrayBufferToBase64 } from './utils/modFormat';
+import { parseMODFile, exportMODFile } from './utils/modFormat';
 import { parseSIDFile, parseSIDFileDetailed } from './utils/sidExporter';
 import { parseRetroChiptuneFile, RetroFileInfo, RetroSystemKind } from './utils/retroChipParsers';
 
@@ -37,12 +37,22 @@ import { CoverDesignerModal } from './components/CoverDesignerModal';
 import { useAuth } from './context/AuthContext';
 import { PersonaSwitcher, AppPersona } from './components/PersonaSwitcher';
 import { AutoRecoveryBanner } from './components/AutoRecoveryBanner';
+import { DomainMigrationNotice } from './components/DomainMigrationNotice';
 import { MobileUnsupportedScreen, isSmartphoneDevice } from './components/MobileUnsupportedScreen';
 import { TabletOrientationOverlay } from './components/TabletOrientationOverlay';
 import { CHIP_KITS, CHIP_INSTRUMENTS, ChipKitType, createChipSample } from './lib/chipPresets';
 import { decodeAudioBufferSafe } from './utils/audioDecoder';
 import { loadStStarterKit } from './utils/stStarterKit';
 import { trackEvent } from './utils/analytics';
+import { sendMonitorHit } from './utils/monitorBeacon';
+import { 
+  dataUrlToBlob, 
+  blobToDataUrl, 
+  dataUrlToBlobSafe, 
+  rebuildAudioBuffers, 
+  audioBufferToWavArrayBuffer, 
+  arrayBufferToBase64 
+} from './utils/audioUtils';
 
 // Helper to convert base64 to ArrayBuffer
 function base64ToArrayBuffer(base64: string): ArrayBuffer {
@@ -228,8 +238,17 @@ export default function App() {
   } | null>(null);
   const [isAutoRecoveryBannerOpen, setIsAutoRecoveryBannerOpen] = useState<boolean>(false);
 
+  // Active channel instruments and triggers for sample meter visualization
+  const [activeChannelInstruments, setActiveChannelInstruments] = useState<{ [ch: number]: number }>({});
+  const [activeTriggeredChannels, setActiveTriggeredChannels] = useState<Set<number>>(new Set());
+
   // Smartphone detection state
   const [isMobileDevice, setIsMobileDevice] = useState<boolean>(false);
+
+  // Passive Syn-Labs TV Dashboard hit beacon (1x per session, non-blocking)
+  useEffect(() => {
+    sendMonitorHit();
+  }, []);
 
   // Album context for publishing
   useEffect(() => {
@@ -253,32 +272,18 @@ export default function App() {
           p.channels?.some((c: any) => c?.some((st: any) => st?.note || (st?.instrument !== null && st?.instrument !== undefined)))
         );
         const isCustomNamed = backup.name && backup.name !== 'Back on Track';
-        const hasCustomSamples = songData.samples?.some((s: any) => (s.name && !s.name.startsWith('Sample ')) || s.buffer || s.base64Data || s.sidConfig);
+        const hasCustomSamples = songData.samples?.some((s: any) => (s.name && !s.name.startsWith('Sample ') && s.name !== 'Empty') || s.buffer || s.base64Data || s.sidConfig);
 
         if (hasNotes || isCustomNamed || hasCustomSamples) {
-          try {
-            // Auto-restore saved session and audio buffers so samples are NEVER lost!
-            const restoredSong = await rebuildAudioBuffers(backup.songData);
-            if (!isMounted) return;
-            const targetSystem = (backup.system || backup.songData?.system || restoredSong.system || null) as RetroChipSystem | null;
-            setActiveChipSystem(targetSystem);
-            if (targetSystem) restoredSong.system = targetSystem;
-            setSong(restoredSong);
-            songRef.current = restoredSong;
-            showToast(`Auto-restored last project: ${backup.name || restoredSong.name}`);
-            return;
-          } catch (err) {
-            console.warn('Auto-restore failed, falling back to recovery banner:', err);
-            setAutoRecoveryMeta({
-              name: backup.name || songData.name || 'Unsaved Jam Session',
-              updatedAt: backup.updatedAt,
-              patternCount: songData.patterns?.length || 0,
-              channelsCount: songData.channelsCount || 4,
-              system: (backup.system as RetroChipSystem) || songData.system || null,
-            });
-            setIsAutoRecoveryBannerOpen(true);
-            return;
-          }
+          setAutoRecoveryMeta({
+            name: backup.name || songData.name || 'Unsaved Jam Session',
+            updatedAt: backup.updatedAt,
+            patternCount: songData.patterns?.length || 0,
+            channelsCount: songData.channelsCount || 4,
+            system: (backup.system as RetroChipSystem) || songData.system || null,
+          });
+          setIsAutoRecoveryBannerOpen(true);
+          return;
         }
       }
 
@@ -437,6 +442,32 @@ export default function App() {
     audioEngine.setOnStepTrigger((orderIdx, lineIdx) => {
       setCurrentOrderIndex(orderIdx);
       setCurrentLine(lineIdx);
+
+      // Track active instruments on channels for Sample Manager activity meters
+      const currentSong = songRef.current;
+      if (currentSong && currentSong.patterns) {
+        const patId = currentSong.orderList?.[orderIdx] ?? 0;
+        const pattern = currentSong.patterns.find((p) => p.id === patId) || currentSong.patterns[0];
+        if (pattern && pattern.channels) {
+          const fired = new Set<number>();
+          const instMap: { [ch: number]: number } = {};
+          pattern.channels.forEach((chan, chIdx) => {
+            const step = chan?.[lineIdx];
+            if (step && (step.note || (step.instrument !== null && step.instrument !== undefined))) {
+              fired.add(chIdx);
+              if (step.instrument !== null && step.instrument !== undefined) {
+                instMap[chIdx] = step.instrument;
+              }
+            }
+          });
+          if (fired.size > 0) {
+            setActiveTriggeredChannels(fired);
+            if (Object.keys(instMap).length > 0) {
+              setActiveChannelInstruments((prev) => ({ ...prev, ...instMap }));
+            }
+          }
+        }
+      }
     });
   }, []);
 
@@ -561,6 +592,7 @@ export default function App() {
       setUndoStack((u) => [...u.slice(-29), currentSong]);
       setRedoStack([]);
       setSong(nextSong);
+      songRef.current = nextSong;
     }
   }, []);
 
@@ -938,12 +970,24 @@ export default function App() {
   // Instrument updates
   const handleUpdateSample = (index: number, updated: Partial<TrackerSample>) => {
     updateSongWithUndo((prev) => {
-      const updatedSamples = prev.samples.map((sm, i) => {
-        if (i === index) {
-          return { ...sm, ...updated };
-        }
-        return sm;
-      });
+      const updatedSamples = [...prev.samples];
+      while (updatedSamples.length <= index) {
+        updatedSamples.push({
+          id: updatedSamples.length,
+          name: '',
+          filename: '',
+          buffer: null,
+          base64Data: null,
+          volume: 64,
+          panning: 0.0,
+          loopEnabled: false,
+          loopStart: 0,
+          loopEnd: 0,
+          baseNote: 60,
+          sourceType: 'upload',
+        });
+      }
+      updatedSamples[index] = { ...updatedSamples[index], ...updated };
       return { ...prev, samples: updatedSamples };
     });
   };
@@ -1006,7 +1050,7 @@ export default function App() {
       };
     });
     setSelectedSampleIndex(newId);
-    showToast(`Added Instrument Slot ${newId.toString().padStart(2, '0')} (${song.samples.length + 1}/32)`);
+    showToast(`Added Instrument Slot ${(newId + 1).toString().padStart(2, '0')} (${song.samples.length + 1}/32)`);
   };
 
   // Quick reload / restore curated ST-01 Amiga Kit (with BassDrum4, HiHat, Bass, etc.)
@@ -1311,89 +1355,28 @@ export default function App() {
   // Note preview playing (direct Web Audio routing)
   const handlePlayPreview = (midiNote: number, sample: TrackerSample) => {
     audioEngine.playNoteInstantly(midiNote, sample);
+
+    // Trigger instant channel trigger meter on sample slot
+    const foundIdx = songRef.current?.samples?.findIndex(s => s.id === sample.id || s.name === sample.name);
+    const sampleIdx = (foundIdx !== -1 && foundIdx !== undefined) ? foundIdx : (typeof sample.id === 'number' ? sample.id : -1);
+    if (sampleIdx !== -1 && sampleIdx !== undefined) {
+      if (audioEngine.onNotePlay) {
+        audioEngine.onNotePlay(0, sampleIdx, midiNote);
+      }
+      setActiveTriggeredChannels(new Set([sampleIdx]));
+      setTimeout(() => {
+        setActiveTriggeredChannels(prev => {
+          if (!prev.has(sampleIdx)) return prev;
+          const next = new Set(prev);
+          next.delete(sampleIdx);
+          return next;
+        });
+      }, 250);
+    }
   };
 
   const handleStopPreview = () => {
     audioEngine.stopPreviewNote();
-  };
-
-// Convert AudioBuffer to 16-bit PCM WAV ArrayBuffer for persistent storage
-function audioBufferToWavArrayBuffer(audioBuffer: AudioBuffer): ArrayBuffer {
-  const numChannels = Math.min(2, audioBuffer.numberOfChannels);
-  const sampleRate = audioBuffer.sampleRate;
-  const format = 1; // PCM
-  const bitDepth = 16;
-  const channelData = audioBuffer.getChannelData(0);
-  const samples = channelData.length;
-  const dataSize = samples * numChannels * (bitDepth / 8);
-  const blockAlign = numChannels * (bitDepth / 8);
-  const byteRate = sampleRate * blockAlign;
-
-  const buffer = new ArrayBuffer(44 + dataSize);
-  const view = new DataView(buffer);
-
-  // Write RIFF
-  view.setUint32(0, 0x52494646, false); // "RIFF"
-  view.setUint32(4, 36 + dataSize, true);
-  view.setUint32(8, 0x57415645, false); // "WAVE"
-
-  // Write fmt
-  view.setUint32(12, 0x666d7420, false); // "fmt "
-  view.setUint32(16, 16, true);
-  view.setUint16(20, format, true);
-  view.setUint16(22, numChannels, true);
-  view.setUint32(24, sampleRate, true);
-  view.setUint32(28, byteRate, true);
-  view.setUint16(32, blockAlign, true);
-  view.setUint16(34, bitDepth, true);
-
-  // Write data
-  view.setUint32(36, 0x64617461, false); // "data"
-  view.setUint32(40, dataSize, true);
-
-  let offset = 44;
-  if (numChannels === 1) {
-    for (let i = 0; i < samples; i++) {
-      const s = Math.max(-1, Math.min(1, channelData[i]));
-      view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
-      offset += 2;
-    }
-  } else {
-    const rightChannelData = audioBuffer.numberOfChannels > 1 ? audioBuffer.getChannelData(1) : channelData;
-    for (let i = 0; i < samples; i++) {
-      const sL = Math.max(-1, Math.min(1, channelData[i]));
-      const sR = Math.max(-1, Math.min(1, rightChannelData[i]));
-      view.setInt16(offset, sL < 0 ? sL * 0x8000 : sL * 0x7fff, true);
-      view.setInt16(offset + 2, sR < 0 ? sR * 0x8000 : sR * 0x7fff, true);
-      offset += 4;
-    }
-  }
-
-  return buffer;
-}
-
-  // Rebuild sound binary envelopes when loading songs
-  const rebuildAudioBuffers = async (loadedSong: TrackerSong): Promise<TrackerSong> => {
-    audioEngine.init();
-    const ctx = audioEngine.ctx;
-    if (!ctx) return loadedSong;
-
-    const updatedSamples = await Promise.all(
-      loadedSong.samples.map(async (sample) => {
-        if (sample.base64Data) {
-          try {
-            const arrBuf = base64ToArrayBuffer(sample.base64Data);
-            const decoded = await decodeAudioBufferSafe(arrBuf, ctx);
-            return { ...sample, buffer: decoded.buffer };
-          } catch (e) {
-            console.error('Failed to restore sample sound buffer:', sample.name, e);
-          }
-        }
-        return sample;
-      })
-    );
-
-    return { ...loadedSong, samples: updatedSamples };
   };
 
   // Load space_debris.mod demo from /public/space_debris.mod
@@ -1416,6 +1399,7 @@ function audioBufferToWavArrayBuffer(audioBuffer: AudioBuffer): ArrayBuffer {
       const importedSong = await parseMODFile(arrayBuffer, audioEngine.ctx || undefined);
       setActiveChipSystem('amiga');
       setSong(importedSong);
+      songRef.current = importedSong;
       setCurrentOrderIndex(0);
       setCurrentLine(0);
       handleStop();
@@ -1426,10 +1410,38 @@ function audioBufferToWavArrayBuffer(audioBuffer: AudioBuffer): ArrayBuffer {
     }
   };
 
+  const prepareSongForSavingAsync = async (songToSave: TrackerSong, _isForJsonFile = false): Promise<TrackerSong> => {
+    const serializedSamples = await Promise.all(
+      songToSave.samples.map(async (sm) => {
+        let b64 = sm.base64Data;
+        if (sm.buffer) {
+          try {
+            const wavArrBuf = audioBufferToWavArrayBuffer(sm.buffer);
+            b64 = arrayBufferToBase64(wavArrBuf);
+          } catch (e) {
+            console.error('Could not serialize audio buffer for sample:', sm.name, e);
+          }
+        }
+
+        return {
+          ...sm,
+          buffer: null, // do not serialize live Web Audio DOM objects
+          rawBuffer: undefined,
+          base64Data: b64,
+        };
+      })
+    );
+    return { 
+      ...songToSave, 
+      system: activeChipSystem || songToSave.system || null,
+      samples: serializedSamples 
+    };
+  };
+
   const prepareSongForSaving = (songToSave: TrackerSong): TrackerSong => {
     const serializedSamples = songToSave.samples.map((sm) => {
       let b64 = sm.base64Data;
-      if (!b64 && sm.buffer) {
+      if (sm.buffer) {
         try {
           const wavArrBuf = audioBufferToWavArrayBuffer(sm.buffer);
           b64 = arrayBufferToBase64(wavArrBuf);
@@ -1439,7 +1451,8 @@ function audioBufferToWavArrayBuffer(audioBuffer: AudioBuffer): ArrayBuffer {
       }
       return {
         ...sm,
-        buffer: null, // do not serialize live Web Audio DOM objects
+        buffer: null,
+        rawBuffer: undefined,
         base64Data: b64,
       };
     });
@@ -1471,7 +1484,7 @@ function audioBufferToWavArrayBuffer(audioBuffer: AudioBuffer): ArrayBuffer {
       song.channelsCount === 16 &&
       activeChipSystem === null &&
       !song.patterns.some(p => p.channels?.some(c => c?.some(st => st.note || (st.instrument !== null && st.instrument !== undefined)))) &&
-      !song.samples.some(s => !!s.buffer || !!s.base64Data || !!s.sidConfig || (s.name && !s.name.startsWith('Sample ')));
+      !song.samples.some(s => !!s.buffer || !!s.base64Data || !!s.sidConfig || (s.name && !s.name.startsWith('Sample ') && s.name !== 'Empty'));
 
     if (isUntouchedDefaultPlaceholder || isAutoRecoveryBannerOpen) {
       return;
@@ -1479,7 +1492,7 @@ function audioBufferToWavArrayBuffer(audioBuffer: AudioBuffer): ArrayBuffer {
 
     autoSaveTimerRef.current = window.setTimeout(async () => {
       try {
-        const serializedSong = prepareSongForSaving(song);
+        const serializedSong = await prepareSongForSavingAsync(song, false);
         const stateFingerprint = JSON.stringify({
           name: song.name,
           bpm: song.bpm,
@@ -1494,7 +1507,11 @@ function audioBufferToWavArrayBuffer(audioBuffer: AudioBuffer): ArrayBuffer {
             volume: s.volume,
             panning: s.panning,
             sidConfig: s.sidConfig,
+            bufferLength: s.buffer?.length ?? 0,
+            loopStart: s.loopStart ?? 0,
+            loopEnd: s.loopEnd ?? 0,
             hasBuffer: !!s.buffer || !!s.base64Data,
+            b64Length: s.base64Data?.length ?? 0,
           })),
         });
 
@@ -1505,7 +1522,7 @@ function audioBufferToWavArrayBuffer(audioBuffer: AudioBuffer): ArrayBuffer {
       } catch (err) {
         console.warn('Auto-save background check failed:', err);
       }
-    }, 2500);
+    }, 800);
 
     return () => {
       if (autoSaveTimerRef.current) {
@@ -1513,6 +1530,40 @@ function audioBufferToWavArrayBuffer(audioBuffer: AudioBuffer): ArrayBuffer {
       }
     };
   }, [song, activeChipSystem, isAutoRecoveryBannerOpen]);
+
+  // Immediate flush of auto-save when user leaves, refreshes or switches browser tabs
+  useEffect(() => {
+    const handleFlushSave = () => {
+      const current = songRef.current;
+      if (!current) return;
+      const isUntouched = 
+        current.name === 'Back on Track' &&
+        current.channelsCount === 16 &&
+        activeChipSystem === null &&
+        !current.patterns.some(p => p.channels?.some(c => c?.some(st => st.note || (st.instrument !== null && st.instrument !== undefined)))) &&
+        !current.samples.some(s => !!s.buffer || !!s.base64Data || !!s.sidConfig || (s.name && !s.name.startsWith('Sample ') && s.name !== 'Empty'));
+      if (isUntouched) return;
+
+      prepareSongForSavingAsync(current, false).then((serialized) => {
+        saveAutoSaveSession(serialized, activeChipSystem).catch(() => {});
+      }).catch(() => {});
+    };
+
+    window.addEventListener('beforeunload', handleFlushSave);
+    window.addEventListener('pagehide', handleFlushSave);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        handleFlushSave();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      window.removeEventListener('beforeunload', handleFlushSave);
+      window.removeEventListener('pagehide', handleFlushSave);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [activeChipSystem]);
 
   // Handlers for Session Auto-Recovery Banner
   const handleRestoreAutoSave = async () => {
@@ -1523,7 +1574,7 @@ function audioBufferToWavArrayBuffer(audioBuffer: AudioBuffer): ArrayBuffer {
         setIsAutoRecoveryBannerOpen(false);
         return;
       }
-      const restoredSong = await rebuildAudioBuffers(backup.songData);
+      const restoredSong = await rebuildAudioBuffers(backup.songData, audioEngine.ctx || undefined);
       const targetSystem = (backup.system || backup.songData?.system || restoredSong.system || null) as RetroChipSystem | null;
       
       // Explicitly set the chip system (C64, Gameboy, NES, Amiga, Megadrive, TRK)
@@ -1571,6 +1622,8 @@ function audioBufferToWavArrayBuffer(audioBuffer: AudioBuffer): ArrayBuffer {
       // Switch directly to the active tracker workspace view
       setShowLanding(false);
       setIsAutoRecoveryBannerOpen(false);
+
+      showToast('Session mit allen Noten & Samples wiederhergestellt!');
     } catch (e) {
       console.error('Failed to restore auto-save session:', e);
       showToast('Error restoring session.');
@@ -1591,7 +1644,7 @@ function audioBufferToWavArrayBuffer(audioBuffer: AudioBuffer): ArrayBuffer {
     setIsSavingLocal(true);
     try {
       const songToSave = { ...song, name };
-      const serializedSong = prepareSongForSaving(songToSave);
+      const serializedSong = await prepareSongForSavingAsync(songToSave);
 
       const songId = name.toLowerCase().replace(/\s+/g, '-');
       await saveLocalSong(songId, name, serializedSong, activeChipSystem);
@@ -1608,14 +1661,18 @@ function audioBufferToWavArrayBuffer(audioBuffer: AudioBuffer): ArrayBuffer {
   const handleLocalLoad = async (id: string) => {
     try {
       const rawSong = await loadLocalSong(id);
-      const restoredSong = await rebuildAudioBuffers(rawSong);
+      const restoredSong = await rebuildAudioBuffers(rawSong, audioEngine.ctx || undefined);
       if (restoredSong.system) {
         setActiveChipSystem(restoredSong.system as RetroChipSystem);
       }
       setSong(restoredSong);
+      songRef.current = restoredSong;
+      setUndoStack([]);
+      setRedoStack([]);
       setCurrentOrderIndex(0);
       setCurrentLine(0);
       handleStop();
+      setShowLanding(false);
       showToast(`Loaded "${restoredSong.name || 'Song'}" from browser cache`);
     } catch (err) {
       console.error(err);
@@ -1666,7 +1723,7 @@ function audioBufferToWavArrayBuffer(audioBuffer: AudioBuffer): ArrayBuffer {
       updated[slotIndex] = chipSample;
       return { ...prev, samples: updated };
     });
-    showToast(`Loaded ${instDef.name} into Slot ${slotIndex.toString().padStart(2, '0')}`);
+    showToast(`Loaded ${instDef.name} into Slot ${(slotIndex + 1).toString().padStart(2, '0')}`);
   };
 
   const handleClearAllSlots = () => {
@@ -1817,13 +1874,21 @@ function audioBufferToWavArrayBuffer(audioBuffer: AudioBuffer): ArrayBuffer {
       } else if (fileName.endsWith('.json') || fileName.endsWith('.trk') || fileName.endsWith('.syn')) {
         const text = await file.text();
         const parsedSong = JSON.parse(text) as TrackerSong;
-        const restoredSong = await rebuildAudioBuffers(parsedSong);
-        setActiveChipSystem(null);
+        const restoredSong = await rebuildAudioBuffers(parsedSong, audioEngine.ctx || undefined);
+        const targetSystem = (parsedSong.system || 'trk') as RetroChipSystem;
+        setActiveChipSystem(targetSystem);
         setSong(restoredSong);
+        songRef.current = restoredSong;
+        setUndoStack([]);
+        setRedoStack([]);
         setCurrentOrderIndex(0);
         setCurrentLine(0);
         handleStop();
+        setShowLanding(false);
         showToast(`Loaded Project: ${restoredSong.name || file.name}`);
+        prepareSongForSavingAsync(restoredSong, false).then((serialized) => {
+          saveAutoSaveSession(serialized, targetSystem).catch(() => {});
+        });
       } else {
         // Fallback: try parsing as MOD, then JSON
         try {
@@ -1831,20 +1896,30 @@ function audioBufferToWavArrayBuffer(audioBuffer: AudioBuffer): ArrayBuffer {
           const importedSong = await parseMODFile(arrayBuffer, audioEngine.ctx || undefined);
           setActiveChipSystem('amiga');
           setSong(importedSong);
+          songRef.current = importedSong;
           setCurrentOrderIndex(0);
           setCurrentLine(0);
           handleStop();
+          setShowLanding(false);
           showToast(`Loaded Amiga Module: ${file.name}`);
         } catch {
           const text = await file.text();
           const parsedSong = JSON.parse(text) as TrackerSong;
-          const restoredSong = await rebuildAudioBuffers(parsedSong);
-          setActiveChipSystem(null);
+          const restoredSong = await rebuildAudioBuffers(parsedSong, audioEngine.ctx || undefined);
+          const targetSystem = (parsedSong.system || 'trk') as RetroChipSystem;
+          setActiveChipSystem(targetSystem);
           setSong(restoredSong);
+          songRef.current = restoredSong;
+          setUndoStack([]);
+          setRedoStack([]);
           setCurrentOrderIndex(0);
           setCurrentLine(0);
           handleStop();
+          setShowLanding(false);
           showToast(`Loaded Project: ${restoredSong.name || file.name}`);
+          prepareSongForSavingAsync(restoredSong, false).then((serialized) => {
+            saveAutoSaveSession(serialized, targetSystem).catch(() => {});
+          });
         }
       }
     } catch (err) {
@@ -1853,10 +1928,11 @@ function audioBufferToWavArrayBuffer(audioBuffer: AudioBuffer): ArrayBuffer {
     }
   };
 
-  // Save full project file (.trk) directly to computer / desktop
-  const handleSaveProjectFile = () => {
+  // Save full project file (.trk) directly to computer / desktop with all audio samples embedded
+  const handleSaveProjectFile = async () => {
     try {
-      const songToSave = prepareSongForSaving(song);
+      showToast('Preparing TRK project file with samples...');
+      const songToSave = await prepareSongForSavingAsync(song, true);
       const jsonStr = JSON.stringify(songToSave, null, 2);
       const blob = new Blob([jsonStr], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
@@ -1901,6 +1977,9 @@ function audioBufferToWavArrayBuffer(audioBuffer: AudioBuffer): ArrayBuffer {
         }
       }}
     >
+      {/* Domain Migration Announcement for visitors calling Syn-Tracker via https://Syn-tracker.online */}
+      <DomainMigrationNotice />
+
       {/* Smartphone Device Gate Screen - Only blocks the Studio DAW workspace, leaving Landing Page open to explore */}
       {!showLanding && isMobileDevice && (
         <MobileUnsupportedScreen 
@@ -2094,6 +2173,7 @@ function audioBufferToWavArrayBuffer(audioBuffer: AudioBuffer): ArrayBuffer {
           onSelectPersona={handleSelectPersona}
           onUpdateSongName={handleUpdateSongName}
           onOpenSaveModal={handleOpenSaveModal}
+          onRestoreAutoSave={autoRecoveryMeta ? handleRestoreAutoSave : undefined}
         />
       </motion.div>
 
@@ -2226,9 +2306,11 @@ function audioBufferToWavArrayBuffer(audioBuffer: AudioBuffer): ArrayBuffer {
             onOpenSynEditor={() => setIsSynEditorOpen(true)}
             onLoadStKit={handleLoadStStarterKit}
             onRestoreAutoSave={handleRestoreAutoSave}
+            activeChannelInstruments={activeChannelInstruments}
+            activeTriggeredChannels={activeTriggeredChannels}
           />
         </motion.div>
-            </main>
+      </main>
           </motion.div>
         )}
       </AnimatePresence>
@@ -2267,9 +2349,9 @@ function audioBufferToWavArrayBuffer(audioBuffer: AudioBuffer): ArrayBuffer {
         )}
       </AnimatePresence>
 
-      {/* Emergency Auto-Save Session Recovery Toast - Only shown inside the Studio workspace */}
+      {/* Emergency Auto-Save Session Recovery Toast */}
       <AutoRecoveryBanner
-        isOpen={isAutoRecoveryBannerOpen && !showLanding}
+        isOpen={isAutoRecoveryBannerOpen}
         backupMeta={autoRecoveryMeta}
         onRestore={handleRestoreAutoSave}
         onDismiss={handleDismissAutoSave}

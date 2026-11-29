@@ -603,7 +603,7 @@ export const SidSynthModal: React.FC<SidSynthModalProps> = ({
       triggerSaveToast({
         title: 'Soundbank Loaded',
         message: `${count} C64 SID Presets`,
-        subtext: 'Synthesized to Tracker Slots 00..15',
+        subtext: 'Synthesized to Tracker Slots 01..16',
         chipIcon: currentSystemInfo.icon,
         chipLabel: currentSystemInfo.name,
       });
@@ -625,7 +625,7 @@ export const SidSynthModal: React.FC<SidSynthModalProps> = ({
         triggerSaveToast({
           title: 'Soundbank Loaded',
           message: `${count} ${sysName} Instruments`,
-          subtext: 'Synthesized to Tracker Slots 00..15',
+          subtext: 'Synthesized to Tracker Slots 01..16',
           chipIcon: currentSystemInfo.icon,
           chipLabel: currentSystemInfo.name,
         });
@@ -2013,14 +2013,14 @@ export const SidSynthModal: React.FC<SidSynthModalProps> = ({
                   <Save className="w-3.5 h-3.5" />
                   <span>Target Slot & Library</span>
                 </span>
-                <span className="text-[10px] font-mono text-slate-400">Slot {targetSlot.toString().padStart(2, '0')}</span>
+                <span className="text-[10px] font-mono text-slate-400">Slot {(targetSlot + 1).toString().padStart(2, '0')}</span>
               </div>
 
               {/* Target Instrument Slot & Name */}
               <div className="space-y-1.5 p-2.5 rounded-xl bg-[#080d16] border border-slate-800">
                 <div className="flex justify-between items-center text-[10px] font-bold uppercase tracking-wider text-slate-400 font-mono">
                   <span>Save to Tracker Slot</span>
-                  <span className="text-sky-400 font-bold">Slot {targetSlot.toString().padStart(2, '0')}</span>
+                  <span className="text-sky-400 font-bold">Slot {(targetSlot + 1).toString().padStart(2, '0')}</span>
                 </div>
 
                 <div className="space-y-1.5">
@@ -2056,9 +2056,9 @@ export const SidSynthModal: React.FC<SidSynthModalProps> = ({
                               ? 'bg-[#0e1626] text-sky-200 border-sky-500/30 hover:border-sky-400 hover:text-white'
                               : 'bg-[#05080f] text-slate-600 border-slate-800 hover:text-slate-400'
                           }`}
-                          title={`Slot ${idx.toString().padStart(2, '0')}: ${sample?.name || 'Empty'}`}
+                          title={`Slot ${(idx + 1).toString().padStart(2, '0')}: ${sample?.name || 'Empty'}`}
                         >
-                          <span>{idx.toString().padStart(2, '0')}</span>
+                          <span>{(idx + 1).toString().padStart(2, '0')}</span>
                           {hasSound && !isTarget && (
                             <span className="absolute top-1 right-1 w-1 h-1 rounded-full bg-sky-400" />
                           )}
@@ -2221,7 +2221,7 @@ export const SidSynthModal: React.FC<SidSynthModalProps> = ({
                 className="h-9 px-2 sm:px-3 text-[11px] sm:text-xs font-mono font-extrabold rounded-lg cursor-pointer bg-emerald-500 hover:bg-emerald-400 text-black border border-emerald-400 flex items-center justify-center gap-1.5 transition-all shadow-[0_0_15px_rgba(16,185,129,0.3)] whitespace-nowrap min-w-0"
               >
                 <Save className="w-3.5 h-3.5 shrink-0 text-black" />
-                <span className="whitespace-nowrap">Save in Slot {targetSlot.toString().padStart(2, '0')}</span>
+                <span className="whitespace-nowrap">Save in Slot {(targetSlot + 1).toString().padStart(2, '0')}</span>
               </button>
             </div>
           </div>
@@ -2415,7 +2415,7 @@ export const SidSynthModal: React.FC<SidSynthModalProps> = ({
                     </span>
                     {bakedSuccessToast.slot !== undefined && (
                       <span className="text-[10px] text-sky-300 font-mono font-bold px-1.5 py-0.2 bg-sky-950/80 rounded border border-sky-500/40">
-                        Slot {bakedSuccessToast.slot.toString().padStart(2, '0')}
+                        Slot {(bakedSuccessToast.slot + 1).toString().padStart(2, '0')}
                       </span>
                     )}
                   </div>

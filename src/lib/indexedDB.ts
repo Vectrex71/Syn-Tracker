@@ -39,38 +39,50 @@ export const AUTOSAVE_BACKUP_KEY = '__autosave_emergency_backup__';
 export async function saveLocalSong(id: string, name: string, songData: any, system?: string | null): Promise<void> {
   const db = await openTrackerDB();
   return new Promise((resolve, reject) => {
-    const tx = db.transaction('songs', 'readwrite');
-    const store = tx.objectStore('songs');
-    const item = {
-      id,
-      name,
-      songData,
-      system: system || songData?.system || null,
-      updatedAt: new Date().toISOString()
-    };
-    
-    const request = store.put(item);
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error);
+    try {
+      const tx = db.transaction('songs', 'readwrite');
+      const store = tx.objectStore('songs');
+      const item = {
+        id,
+        name,
+        songData,
+        system: system || songData?.system || null,
+        updatedAt: new Date().toISOString()
+      };
+      
+      const request = store.put(item);
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error || new Error('Put request failed'));
+      tx.onerror = () => reject(tx.error || new Error('Transaction error'));
+      tx.onabort = () => reject(tx.error || new Error('Transaction aborted'));
+    } catch (e) {
+      reject(e);
+    }
   });
 }
 
 export async function saveAutoSaveSession(songData: any, system?: string | null): Promise<void> {
   const db = await openTrackerDB();
   return new Promise((resolve, reject) => {
-    const tx = db.transaction('songs', 'readwrite');
-    const store = tx.objectStore('songs');
-    const item = {
-      id: AUTOSAVE_BACKUP_KEY,
-      name: songData.name || 'Unsaved Jam Session',
-      songData,
-      system: system || songData?.system || null,
-      updatedAt: new Date().toISOString()
-    };
-    
-    const request = store.put(item);
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error);
+    try {
+      const tx = db.transaction('songs', 'readwrite');
+      const store = tx.objectStore('songs');
+      const item = {
+        id: AUTOSAVE_BACKUP_KEY,
+        name: songData.name || 'Unsaved Jam Session',
+        songData,
+        system: system || songData?.system || null,
+        updatedAt: new Date().toISOString()
+      };
+      
+      const request = store.put(item);
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error || new Error('AutoSave put request failed'));
+      tx.onerror = () => reject(tx.error || new Error('AutoSave transaction error'));
+      tx.onabort = () => reject(tx.error || new Error('AutoSave transaction aborted'));
+    } catch (e) {
+      reject(e);
+    }
   });
 }
 

@@ -23,8 +23,10 @@ import {
   ExternalLink,
   HelpCircle,
   Zap,
-  Github
+  Github,
+  Heart
 } from 'lucide-react';
+import { SupportModal } from './SupportModal';
 
 interface LandingPageProps {
   onStart: () => void;
@@ -177,6 +179,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const [isAutoPlaying, setIsAutoPlaying] = useState(true);
   const [isHovered, setIsHovered] = useState(false);
   const [slideDirection, setSlideDirection] = useState<'left' | 'right'>('right');
+  const [showSupportModal, setShowSupportModal] = useState(false);
 
   // Scroll-driven Background Zoom Effect ("Juice")
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -360,18 +363,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   <span className="sm:hidden">Tour</span>
                 </button>
               )}
-
-              <a
-                href="https://github.com/Vectrex71/Syn-Tracker"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="h-9 sm:h-10 px-3 sm:px-4 rounded-xl bg-[#0e1624] hover:bg-[#152033] border border-slate-700 hover:border-slate-500 text-slate-300 hover:text-white font-bold text-xs font-mono flex items-center gap-1.5 sm:gap-2 transition-all cursor-pointer shadow-md active:scale-95 group"
-                title="View Source on GitHub: Vectrex71/Syn-Tracker"
-              >
-                <Github className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-400 group-hover:text-white transition-colors" />
-                <span className="hidden sm:inline">GitHub</span>
-                <span className="sm:hidden">Git</span>
-              </a>
             </div>
           </div>
 
@@ -1054,7 +1045,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <span>Web Audio Chiptune Workstation</span>
             </div>
 
-            <div className="flex items-center gap-3 sm:gap-4">
+            <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3.5">
               <a
                 href="https://github.com/Vectrex71/Syn-Tracker"
                 target="_blank"
@@ -1065,6 +1056,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <Github className="w-3.5 h-3.5 text-slate-400 group-hover:text-white transition-transform group-hover:scale-110" />
                 <span className="text-[11px] font-sans font-medium">GitHub</span>
               </a>
+
+              <button
+                type="button"
+                onClick={() => setShowSupportModal(true)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#101827] hover:bg-[#172338] border border-amber-500/35 hover:border-amber-400/70 text-amber-300 hover:text-amber-200 transition-all cursor-pointer shadow-sm group"
+                title="Support SYN-Tracker on Buy Me a Coffee"
+              >
+                <Heart className="w-3.5 h-3.5 text-rose-400 group-hover:text-rose-300 transition-transform group-hover:scale-110" />
+                <span className="text-[11px] font-sans font-medium text-slate-200 group-hover:text-white">Donate</span>
+              </button>
 
               <a
                 href="https://bsky.app/profile/hj-wuethrich.bsky.social"
@@ -1085,13 +1086,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 href="https://www.hj-wuethrich.cv"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center opacity-80 hover:opacity-100 transition-opacity"
-                title="Synthek Design"
+                className="inline-flex items-center opacity-85 hover:opacity-100 transition-opacity"
+                title="SYN LABS"
               >
                 <img
-                  src="/SynthekDesign.png"
-                  alt="Synthek Design"
-                  className="h-3.5 w-auto object-contain"
+                  src="/assets/aistudio/SynLabsLogo_abed967b.png"
+                  alt="SYN LABS"
+                  className="h-4 w-auto object-contain"
                   onError={(e) => {
                     (e.currentTarget as HTMLElement).style.display = 'none';
                   }}
@@ -1101,6 +1102,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
         </footer>
       </motion.div>
+
+      <SupportModal
+        isOpen={showSupportModal}
+        onClose={() => setShowSupportModal(false)}
+        closeLabel="Close"
+      />
     </div>
   );
 };

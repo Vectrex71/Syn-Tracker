@@ -25,7 +25,6 @@ import {
   FolderDown,
   Info,
   Cpu,
-  Video,
   Film
 } from 'lucide-react';
 import { TrackerSong, LocalSavedSongMeta, RetroChipSystem } from '../types';
@@ -38,7 +37,7 @@ import { exportSIDFile, exportPRGFile } from '../utils/sidExporter';
 import { saveLocalSong, listLocalSongs } from '../lib/indexedDB';
 import { getAvailableExportFormats, detectSongSystem, ExportFormatId } from '../utils/exportFilters';
 
-export type SaveFormatType = ExportFormatId | 'video';
+export type SaveFormatType = ExportFormatId;
 
 interface SaveProjectModalProps {
   isOpen: boolean;
@@ -131,7 +130,7 @@ export const SaveProjectModal: React.FC<SaveProjectModalProps> = ({
 
   const [songName, setSongName] = useState(song.name || 'Back on Track');
   const [selectedFormat, setSelectedFormat] = useState<SaveFormatType>(() => {
-    return (initialFormat === 'video' || (availableFormats as string[]).includes(initialFormat)) ? initialFormat : (availableFormats[0] || 'trk');
+    return (initialFormat && (availableFormats as string[]).includes(initialFormat)) ? initialFormat : (availableFormats[0] || 'trk');
   });
   const [mp3Bitrate, setMp3Bitrate] = useState<number>(192);
   const [embedSamples, setEmbedSamples] = useState<boolean>(true);
@@ -152,7 +151,7 @@ export const SaveProjectModal: React.FC<SaveProjectModalProps> = ({
     if (isOpen) {
       cancelRef.current = false;
       setSongName(song.name || 'Back on Track');
-      const validInitial = (initialFormat === 'video' || (availableFormats as string[]).includes(initialFormat)) ? initialFormat : (availableFormats[0] || 'trk');
+      const validInitial = (initialFormat && (availableFormats as string[]).includes(initialFormat)) ? initialFormat : (availableFormats[0] || 'trk');
       setSelectedFormat(validInitial);
       setIsProcessing(false);
       setProgressPercent(0);
@@ -203,29 +202,33 @@ export const SaveProjectModal: React.FC<SaveProjectModalProps> = ({
     try {
       if (selectedFormat === 'trk') {
         // 1. SAVE AS .TRK PROJECT JSON FILE
-        setStatusMessage('Serializing patterns & instruments...');
-        setProgressPercent(40);
-        await new Promise(r => setTimeout(r, 80));
+        setStatusMessage('Serializing patterns & samples...');
+        setProgressPercent(30);
+        await new Promise(r => setTimeout(r, 60));
 
-        const serializedSamples = workingSong.samples.map((sm) => {
-          let b64 = sm.base64Data;
-          if (embedSamples && !b64 && sm.buffer) {
-            try {
-              const wavArrBuf = audioBufferToWavArrayBuffer(sm.buffer);
-              b64 = arrayBufferToBase64(wavArrBuf);
-            } catch (e) {
-              console.error('Could not serialize audio buffer for sample:', sm.name, e);
+        const serializedSamples = await Promise.all(
+          workingSong.samples.map(async (sm) => {
+            let b64 = sm.base64Data;
+            if (embedSamples && !b64 && sm.buffer) {
+              try {
+                const wavArrBuf = audioBufferToWavArrayBuffer(sm.buffer);
+                b64 = arrayBufferToBase64(wavArrBuf);
+              } catch (e) {
+                console.error('Could not serialize audio buffer for sample:', sm.name, e);
+              }
             }
-          }
-          return {
-            ...sm,
-            buffer: null,
-            base64Data: embedSamples ? b64 : undefined,
-          };
-        });
+
+            return {
+              ...sm,
+              buffer: null,
+              base64Data: embedSamples ? b64 : undefined,
+            };
+          })
+        );
 
         const songToSave: TrackerSong = {
           ...workingSong,
+          system: activeSystem || workingSong.system || null,
           samples: serializedSamples,
         };
 
@@ -252,29 +255,33 @@ export const SaveProjectModal: React.FC<SaveProjectModalProps> = ({
         setProgressPercent(40);
         
         const songId = trimmedTitle.toLowerCase().replace(/[^a-z0-9_-]/g, '_') || `song_${Date.now()}`;
-        const serializedSamples = workingSong.samples.map((sm) => {
-          let b64 = sm.base64Data;
-          if (!b64 && sm.buffer) {
-            try {
-              const wavArrBuf = audioBufferToWavArrayBuffer(sm.buffer);
-              b64 = arrayBufferToBase64(wavArrBuf);
-            } catch (e) {
-              console.error('Could not serialize sample for browser DB:', sm.name, e);
+        const serializedSamples = await Promise.all(
+          workingSong.samples.map(async (sm) => {
+            let b64 = sm.base64Data;
+            if (!b64 && sm.buffer) {
+              try {
+                const wavArrBuf = audioBufferToWavArrayBuffer(sm.buffer);
+                b64 = arrayBufferToBase64(wavArrBuf);
+              } catch (e) {
+                console.error('Could not serialize sample for browser DB:', sm.name, e);
+              }
             }
-          }
-          return {
-            ...sm,
-            buffer: null,
-            base64Data: b64,
-          };
-        });
+
+            return {
+              ...sm,
+              buffer: null,
+              base64Data: b64,
+            };
+          })
+        );
 
         const serialized = {
           ...workingSong,
+          system: activeSystem || workingSong.system || null,
           samples: serializedSamples,
         };
 
-        await saveLocalSong(songId, trimmedTitle, serialized);
+        await saveLocalSong(songId, trimmedTitle, serialized, activeSystem);
         setProgressPercent(100);
         onShowToast(`Saved to Browser Vault: "${trimmedTitle}"`);
         setTimeout(() => {
@@ -453,15 +460,6 @@ export const SaveProjectModal: React.FC<SaveProjectModalProps> = ({
           setIsProcessing(false);
           onClose();
         }, 300);
-      } else if (selectedFormat === 'video') {
-        // 8. OPEN VIDEO VISUALIZER STUDIO
-        setIsProcessing(false);
-        onClose();
-        if (onOpenVisualizerStudio) {
-          onOpenVisualizerStudio();
-        } else {
-          onShowToast('Visualizer Studio option selected');
-        }
       }
     } catch (err: any) {
       if (err?.message === 'Render cancelled' || cancelRef.current) {
@@ -775,24 +773,6 @@ export const SaveProjectModal: React.FC<SaveProjectModalProps> = ({
                   </p>
                 </button>
               )}
-
-              {/* Option I: Video Visualizer Studio */}
-              <button
-                type="button"
-                onClick={() => setSelectedFormat('video')}
-                className={`px-3 py-2 rounded-lg border text-left transition-all cursor-pointer ${
-                  selectedFormat === 'video'
-                    ? 'bg-[#16273b] border-[#38bdf8] text-[#f8fafc] shadow-md ring-1 ring-[#38bdf8]/40'
-                    : 'bg-[#121c29]/90 border-[#223347] text-[#94a3b8] hover:border-sky-500/40 hover:bg-[#152130]'
-                }`}
-              >
-                <span className="font-bold text-xs text-[#f8fafc] block leading-tight">
-                  Video <span className="text-[#38bdf8] font-mono">(.MP4 /.WEBM)</span>
-                </span>
-                <p className="text-[10.5px] text-[#64748b] mt-0.5 leading-tight">
-                  Spectrum visualizer, logos &amp; customizable styles for YouTube &amp; Reels.
-                </p>
-              </button>
             </div>
           </div>
         </div>
@@ -800,21 +780,21 @@ export const SaveProjectModal: React.FC<SaveProjectModalProps> = ({
           {/* 3. FORMAT SPECIFIC CUSTOMIZATIONS / SPEC INFO (FIXED HEIGHT CONTAINER) */}
           <div className="shrink-0">
             {selectedFormat === 'trk' && (
-              <div className="bg-[#121c29] border border-[#223347] px-3.5 py-2 rounded-lg flex items-center justify-between text-xs h-[38px]">
-                <div className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    id="embedSamples"
-                    checked={embedSamples}
-                    onChange={(e) => setEmbedSamples(e.target.checked)}
-                    className="rounded bg-[#0b111a] border-[#2a3c53] text-[#38bdf8] focus:ring-0 cursor-pointer w-3.5 h-3.5"
-                  />
-                  <label htmlFor="embedSamples" className="text-[#f1f5f9] cursor-pointer text-xs font-medium">
-                    Embed custom sample audio waveforms inside .trk file
+              <div className="bg-[#121c29] border border-[#223347] px-3.5 py-2 rounded-lg flex flex-col sm:flex-row items-start sm:items-center justify-between text-xs gap-2 min-h-[42px]">
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="flex items-center gap-1.5 cursor-pointer text-[#f1f5f9] text-xs font-medium">
+                    <input
+                      type="checkbox"
+                      id="embedSamples"
+                      checked={embedSamples}
+                      onChange={(e) => setEmbedSamples(e.target.checked)}
+                      className="rounded bg-[#0b111a] border-[#2a3c53] text-[#38bdf8] focus:ring-0 cursor-pointer w-3.5 h-3.5"
+                    />
+                    <span>Audio-Samples einbetten</span>
                   </label>
                 </div>
-                <span className="text-[10.5px] text-[#64748b] font-mono">
-                  {song.samples.length} instruments
+                <span className="text-[10.5px] text-[#64748b] font-mono shrink-0">
+                  {song.samples.filter(s => s.buffer || s.base64Data).length} Audio Samples • Complete Song Project
                 </span>
               </div>
             )}
@@ -905,17 +885,6 @@ export const SaveProjectModal: React.FC<SaveProjectModalProps> = ({
               </div>
             )}
 
-            {selectedFormat === 'video' && (
-              <div className="bg-[#121c29] border border-[#223347] px-3.5 py-2 rounded-lg flex items-center justify-between text-xs h-[38px]">
-                <span className="text-[#cbd5e1] text-xs">
-                  Configurable spectrum bars, oscilloscope &amp; branding overlays for YouTube / Reels
-                </span>
-                <span className="font-mono text-[10px] text-[#38bdf8] px-2 py-0.5 rounded bg-[#38bdf8]/10 border border-[#38bdf8]/30">
-                  STUDIO
-                </span>
-              </div>
-            )}
-
             {/* PROGRESS & STATUS NOTIFIER */}
             {isProcessing && (
               <div className="mt-2 bg-[#152336] border border-[#38bdf8]/40 p-2.5 rounded-lg space-y-1">
@@ -958,10 +927,10 @@ export const SaveProjectModal: React.FC<SaveProjectModalProps> = ({
                 <Loader2 className="w-4 h-4 animate-spin" />
                 <span>Saving...</span>
               </>
-            ) : selectedFormat === 'video' ? (
+            ) : selectedFormat === 'trk' ? (
               <>
-                <Video className="w-4 h-4" />
-                <span>Open Visualizer Studio (Video Exporter)</span>
+                <Save className="w-4 h-4" />
+                <span>Save Project ({cleanFilename}.trk)</span>
               </>
             ) : (
               <>

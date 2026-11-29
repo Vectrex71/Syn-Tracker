@@ -151,7 +151,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     />
                   </div>
                   <span className="text-[10px] text-slate-400 mt-1 block font-mono">
-                    Your URL: syn-tracker.online/?u=<b>{username.trim().toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_-]/g, '') || 'your_name'}</b>
+                    Your URL: syntracker.syn-labs.app/?u=<b>{username.trim().toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_-]/g, '') || 'your_name'}</b>
                   </span>
                 </div>
 

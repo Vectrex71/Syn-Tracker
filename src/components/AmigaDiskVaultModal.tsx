@@ -532,7 +532,7 @@ export const AmigaDiskVaultModal: React.FC<AmigaDiskVaultModalProps> = ({
       };
 
       onLoadSampleToSlot(targetSlot, newSample);
-      setLoadedNotification(`Loaded "${cleanName}" to Slot ${targetSlot.toString().padStart(2, '0')}`);
+      setLoadedNotification(`Loaded "${cleanName}" to Slot ${(targetSlot + 1).toString().padStart(2, '0')}`);
       setTimeout(() => setLoadedNotification(null), 3000);
       playPreview(diskId, sampleName, 36);
     } catch (err) {
@@ -819,7 +819,7 @@ export const AmigaDiskVaultModal: React.FC<AmigaDiskVaultModalProps> = ({
                 <span>Save to Tracker Slot</span>
               </span>
               <span className="text-sky-300 font-bold bg-sky-950/80 border border-sky-500/30 px-2 py-0.5 rounded text-xs font-mono">
-                Slot {targetSlot.toString().padStart(2, '0')}{samples?.[targetSlot]?.name ? ` • ${samples[targetSlot].name}` : ' (Empty)'}
+                Slot {(targetSlot + 1).toString().padStart(2, '0')}{samples?.[targetSlot]?.name ? ` • ${samples[targetSlot].name}` : ' (Empty)'}
               </span>
             </div>
             <span className="text-[10px] text-slate-500 hidden sm:inline font-mono">
@@ -849,9 +849,9 @@ export const AmigaDiskVaultModal: React.FC<AmigaDiskVaultModalProps> = ({
                       ? 'bg-[#0d1524] text-sky-200 border-sky-500/30 hover:border-sky-400 hover:text-white'
                       : 'bg-[#05080f] text-slate-600 border-slate-800 hover:text-slate-400 hover:border-slate-700'
                   }`}
-                  title={`Slot ${idx.toString().padStart(2, '0')}: ${sample?.name || 'Empty'}`}
+                  title={`Slot ${(idx + 1).toString().padStart(2, '0')}: ${sample?.name || 'Empty'}`}
                 >
-                  <span>{idx.toString().padStart(2, '0')}</span>
+                  <span>{(idx + 1).toString().padStart(2, '0')}</span>
                   {hasSound && !isTarget && (
                     <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-sky-400" />
                   )}
@@ -1043,7 +1043,7 @@ export const AmigaDiskVaultModal: React.FC<AmigaDiskVaultModalProps> = ({
                           <button
                             onClick={() => handleLoadSingle(item.diskId, item.sampleName)}
                             className="h-6 px-2.5 rounded-md bg-sky-500/10 hover:bg-sky-500/30 text-sky-300 hover:text-sky-200 text-[10px] font-mono font-bold flex items-center gap-1 cursor-pointer transition-colors shrink-0 border border-sky-500/30"
-                            title={`Load to Slot ${targetSlot.toString().padStart(2, '0')}`}
+                            title={`Load to Slot ${(targetSlot + 1).toString().padStart(2, '0')}`}
                           >
                             <span>Load</span>
                             <ArrowRight className="w-2.5 h-2.5" />
@@ -1109,7 +1109,7 @@ export const AmigaDiskVaultModal: React.FC<AmigaDiskVaultModalProps> = ({
                         <button
                           onClick={() => handleLoadSingle(activeDisk.id, sampleName)}
                           className="h-6 px-2.5 rounded-md bg-sky-500/10 hover:bg-sky-500/30 text-sky-300 hover:text-sky-200 text-[10px] font-mono font-bold flex items-center gap-1 cursor-pointer transition-colors shrink-0 border border-sky-500/30"
-                          title={`Load to Slot ${targetSlot.toString().padStart(2, '0')}`}
+                          title={`Load to Slot ${(targetSlot + 1).toString().padStart(2, '0')}`}
                         >
                           <span>Load</span>
                           <ArrowRight className="w-2.5 h-2.5" />

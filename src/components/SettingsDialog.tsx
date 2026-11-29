@@ -499,13 +499,55 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
                   </p>
                 </div>
 
+                {/* Official Domain & Migration Info Card */}
+                <div className="bg-gradient-to-r from-amber-950/30 via-[#101726] to-[#0c1523] border border-amber-500/40 p-4 rounded-xl space-y-2">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping" />
+                      <span className="font-bold text-amber-300 font-mono text-[11px] uppercase tracking-wider">
+                        Domain Notice &amp; Migration
+                      </span>
+                    </div>
+                    <span className="text-[10px] font-mono text-slate-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/30 text-amber-300 font-bold">
+                      Effective August 25, 2027
+                    </span>
+                  </div>
+                  <p className="text-slate-300 text-[11px] leading-relaxed">
+                    Starting <strong className="text-amber-300">August 25, 2027</strong>, Syn-Tracker will be <strong className="text-white uppercase">EXCLUSIVELY AND ONLY</strong> accessible via its official domain:
+                  </p>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+                    <a
+                      href="https://syntracker.syn-labs.app"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-mono text-xs font-bold text-sky-400 hover:text-sky-300 underline inline-flex items-center gap-1.5"
+                    >
+                      <Globe className="w-3.5 h-3.5 text-sky-400" />
+                      <span>https://syntracker.syn-labs.app</span>
+                      <ExternalLink className="w-3 h-3 text-sky-400" />
+                    </a>
+                    <a
+                      href="https://syntracker.syn-labs.app"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-md bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-mono font-bold transition-all"
+                    >
+                      <span>Open New Address</span>
+                    </a>
+                  </div>
+                </div>
+
                 {/* Creator & Portfolio link */}
                 <div className="bg-[#0e131a] border border-[#273547] p-4 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="space-y-0.5">
-                    <div className="text-white font-bold text-xs">Synthek Design</div>
+                  <div className="space-y-1">
+                    <img
+                      src="/assets/aistudio/SynLabsLogo_abed967b.png"
+                      alt="SYN LABS"
+                      className="h-4 w-auto object-contain"
+                    />
                     <div className="text-[11px] text-slate-400 font-mono">Hansjürg Wüthrich • Switzerland</div>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <a
                       href="https://github.com/Vectrex71/Syn-Tracker"
                       target="_blank"
@@ -515,6 +557,16 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
                     >
                       <Github className="w-3.5 h-3.5 text-slate-400 group-hover:text-white transition-colors" />
                       <span>GitHub</span>
+                    </a>
+                    <a
+                      href="https://buymeacoffee.com/hj_wuethrich"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-200 border border-amber-500/35 text-xs font-mono transition-colors group"
+                      title="Support SYN-Tracker on Buy Me a Coffee"
+                    >
+                      <Heart className="w-3.5 h-3.5 text-rose-400 group-hover:text-rose-300 transition-colors" />
+                      <span>Donate</span>
                     </a>
                     <a
                       href="https://bsky.app/profile/hj-wuethrich.bsky.social"

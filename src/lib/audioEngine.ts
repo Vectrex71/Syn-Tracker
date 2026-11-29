@@ -216,7 +216,12 @@ export class AudioEngine {
   private scheduleAheadTime = 0.20; // 200ms lookahead for rock-solid playback
   private timerId: number | null = null;
   private visualAnimId: number | null = null;
-  private scheduledTimeline: Array<{ time: number; orderIndex: number; lineIndex: number }> = [];
+  private scheduledTimeline: Array<{ 
+    time: number; 
+    orderIndex: number; 
+    lineIndex: number;
+    firedChannels?: { [channel: number]: { inst: number; midi: number } };
+  }> = [];
   public playbackSessionId = 0;
 
   // Engine playback state (Decoupled from song object during runtime to prevent race conditions)
@@ -260,6 +265,9 @@ export class AudioEngine {
 
   // For visual tracking of step triggers
   private onStepTrigger: (orderIndex: number, lineIndex: number) => void = () => {};
+
+  // Instant note trigger listener for audiovisual synchronization
+  public onNotePlay: ((channelIndex: number, instrumentIndex: number, midiNote: number) => void) | null = null;
 
   constructor() {
     // Lazy initialize when user interacts
@@ -655,6 +663,10 @@ export class AudioEngine {
     this.onStepTrigger = callback;
   }
 
+  public setOnNotePlay(callback: ((channelIndex: number, instrumentIndex: number, midiNote: number) => void) | null) {
+    this.onNotePlay = callback;
+  }
+
   public onSongEnd: (() => void) | null = null;
 
   public setOnSongEnd(callback: (() => void) | null) {
@@ -718,12 +730,21 @@ export class AudioEngine {
     const syncVisuals = () => {
       if (!this.isPlaying || !this.ctx) return;
       const now = this.ctx.currentTime;
-      // 20ms optical lead compensation to perfectly align React state dispatch + browser repaint with physical audio transients
-      const visualNow = now + 0.020;
+      // 45ms optical lead compensation to perfectly align browser video decoding + screen repaint with physical audio transients
+      const visualNow = now + 0.045;
 
-      let latest: { orderIndex: number; lineIndex: number } | null = null;
+      let latest: { 
+        orderIndex: number; 
+        lineIndex: number; 
+        firedChannels?: { [channel: number]: { inst: number; midi: number } }; 
+      } | null = null;
       while (this.scheduledTimeline.length > 0 && this.scheduledTimeline[0].time <= visualNow) {
         latest = this.scheduledTimeline.shift()!;
+        if (latest.firedChannels && this.onNotePlay) {
+          Object.entries(latest.firedChannels).forEach(([chStr, data]) => {
+            this.onNotePlay!(parseInt(chStr, 10), data.inst, data.midi);
+          });
+        }
       }
 
       if (latest) {
@@ -1060,7 +1081,8 @@ export class AudioEngine {
           active.targetPeriod = newPeriod;
         }
 
-        const baseRate = (newPeriod > 0 && (sample.isAmigaModSample || sample.baseNote === 48))
+        const isAmigaPeriodNote = newPeriod > 0 && (sample.isAmigaModSample || sample.baseNote === 48);
+        const baseRate = isAmigaPeriodNote
           ? (214 / newPeriod)
           : getPlaybackRate(midiNote, sample.baseNote || 60, sample.finetune || 0);
         active.baseRate = baseRate;
@@ -1233,12 +1255,17 @@ export class AudioEngine {
           bufSource.loopEnd = lEnd;
         }
         previewDuration = 0.75;
-      } else {
-        const rawDur = sample.buffer.duration / Math.max(0.05, getPlaybackRate(midiNote, sample.baseNote || 60, sample.finetune || 0));
+        const basePitch = sample.baseNote || 60;
+        const rawDur = sample.buffer.duration / Math.max(0.05, getPlaybackRate(midiNote, basePitch, sample.finetune || 0));
         previewDuration = Math.min(1.8, Math.max(0.3, rawDur));
+      } else {
+        const basePitch = sample.baseNote || 60;
+        const rawDur = sample.buffer.duration / Math.max(0.05, getPlaybackRate(midiNote, basePitch, sample.finetune || 0));
+        previewDuration = Math.min(4.0, Math.max(0.1, rawDur));
       }
       
-      const rateMultiplier = getPlaybackRate(midiNote, sample.baseNote || 60, sample.finetune || 0);
+      const basePitch = sample.baseNote || 60;
+      const rateMultiplier = getPlaybackRate(midiNote, basePitch, sample.finetune || 0);
       bufSource.playbackRate.setValueAtTime(rateMultiplier, now);
       sourceNode = bufSource;
     } else if (sample.sourceType === 'synth') {
@@ -1345,11 +1372,43 @@ export class AudioEngine {
         const triggerOrderIndex = this.currentOrderIndex;
         const triggerLine = this.currentLine;
 
-        // Push scheduled event to frame-accurate timeline queue
+        // Pre-scan row for global speed/tempo (Fxx) and delay (EEx) so all channels execute synchronously
+        const playChannelsCount = Math.min(this.song.channelsCount, pattern.channels ? pattern.channels.length : 0);
+        const firedChannels: { [channel: number]: { inst: number; midi: number } } = {};
+
+        for (let ch = 0; ch < playChannelsCount; ch++) {
+          const chan = pattern.channels[ch];
+          const step = Array.isArray(chan) ? chan[this.currentLine] : (chan as unknown as { steps?: TrackerStep[] })?.steps?.[this.currentLine];
+          if (step) {
+            if (step.note && step.note !== '---' && step.note !== 'OFF') {
+              const inst = step.instrument !== null && step.instrument !== undefined 
+                ? step.instrument 
+                : (this.activeChannelNodes[ch]?.instrumentIndex ?? ch);
+              const midi = noteToMidi(step.note);
+              firedChannels[ch] = { inst, midi };
+            }
+            if (step.effectCode) {
+              const code = step.effectCode.toUpperCase();
+              const val = step.effectVal ?? 0;
+              if (code === 'F') {
+                if (val >= 32) {
+                  this.playbackBpm = val;
+                } else if (val > 0) {
+                  this.playbackSpeed = val;
+                }
+              } else if (code === 'E' && ((val >> 4) & 0x0F) === 0x0E) {
+                this.patternDelayLines = val & 0x0F;
+              }
+            }
+          }
+        }
+
+        // Push scheduled event to frame-accurate timeline queue with attached note triggers
         this.scheduledTimeline.push({
           time: triggerTime,
           orderIndex: triggerOrderIndex,
           lineIndex: triggerLine,
+          firedChannels,
         });
 
         // Record into sliding history window for live recording quantization
@@ -1359,26 +1418,6 @@ export class AudioEngine {
           orderIndex: triggerOrderIndex,
           lineIndex: triggerLine,
         });
-
-        // Pre-scan row for global speed/tempo (Fxx) and delay (EEx) so all channels execute synchronously
-        const playChannelsCount = Math.min(this.song.channelsCount, pattern.channels ? pattern.channels.length : 0);
-        for (let ch = 0; ch < playChannelsCount; ch++) {
-          const chan = pattern.channels[ch];
-          const step = Array.isArray(chan) ? chan[this.currentLine] : (chan as unknown as { steps?: TrackerStep[] })?.steps?.[this.currentLine];
-          if (step?.effectCode) {
-            const code = step.effectCode.toUpperCase();
-            const val = step.effectVal ?? 0;
-            if (code === 'F') {
-              if (val >= 32) {
-                this.playbackBpm = val;
-              } else if (val > 0) {
-                this.playbackSpeed = val;
-              }
-            } else if (code === 'E' && ((val >> 4) & 0x0F) === 0x0E) {
-              this.patternDelayLines = val & 0x0F;
-            }
-          }
-        }
 
         for (let ch = 0; ch < playChannelsCount; ch++) {
           const chan = pattern.channels[ch];
